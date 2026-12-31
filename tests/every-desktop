@@ -286,7 +286,7 @@ try:
             try:
                 act("type_text", text="x")
             except RuntimeError as why:
-                return "ifre" in str(why) or str(why)
+                return "password" in str(why) or str(why)
             return "typed"
 
         check("types nothing into a password that is shown", leaves_it)
@@ -300,7 +300,7 @@ try:
             try:
                 act("type_text", text="x")
             except RuntimeError as why:
-                return "ifre" in str(why) or str(why)
+                return "password" in str(why) or str(why)
             return "typed"
 
         check("leaves a password to the person", refuses)

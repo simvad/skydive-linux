@@ -495,14 +495,15 @@ fn typed(call: &ToolCall) -> String {
     }
 }
 
-/// Typed into a terminal it is a command, and no other setting or word takes this question away.
-fn question_of(keyboard: Keyboard) -> Option<Question> {
+/// Typed into a terminal it is a command: that is always asked, and what was to be asked anyway is told along.
+fn with_keyboard(keyboard: Keyboard, asked: Option<Question>) -> Option<Question> {
     let why = match keyboard {
-        Keyboard::Window => return None,
+        Keyboard::Window => return asked,
         Keyboard::Terminal => "This is typed into a terminal.",
         Keyboard::Elsewhere => "This is not typed into a window. It may be a launcher or a question of the system.",
     };
-    Some((why.into(), ByVoice::No))
+    let also = asked.map(|(reason, _)| format!(" {reason}")).unwrap_or_default();
+    Some((format!("{why}{also}"), ByVoice::No))
 }
 
 /// What a batch is made of.
@@ -843,11 +844,10 @@ impl AgentRuntime {
             if asked.is_none() && !is_dry {
                 asked = self.second_look(&call, cfg, &seen).await;
             }
-            let is_typed = !is_dry && types(&call);
-            let of_keyboard = if is_typed { question_of(self.desktop.keyboard(&self.active_app).await) } else { None };
-            // Without a yes to that question below, this is not reached.
-            self.may_command = of_keyboard.is_some();
-            let asked = of_keyboard.or(asked);
+            let keyboard = if !is_dry && types(&call) { self.desktop.keyboard(&self.active_app).await } else { Keyboard::Window };
+            // It types only after the yes to that question below.
+            self.may_command = keyboard != Keyboard::Window;
+            let asked = with_keyboard(keyboard, asked);
             if let Some((reason, by_voice)) = asked {
                 let summary = match call.name.as_str() {
                     // What runs is what is approved, not how the model puts it.
@@ -865,6 +865,10 @@ impl AgentRuntime {
                 if !approved {
                     self.history.push(Message::tool_result(call.id, "The user did not approve this step. Do not try it another way; ask what to do, or finish.".into(), None));
                     continue;
+                }
+                // The click on the card may have taken the keyboard from the window. A launcher would close if it were given back.
+                if keyboard != Keyboard::Elsewhere {
+                    self.desktop.return_focus().await;
                 }
             }
 
@@ -1306,9 +1310,12 @@ mod tests {
 
     #[test]
     fn what_is_typed_into_a_terminal_is_shown_as_it_is() {
-        assert!(question_of(Keyboard::Window).is_none());
+        let sending = Some(("It may not be undone: send".to_owned(), ByVoice::ToSend));
+        assert!(with_keyboard(Keyboard::Window, None).is_none());
+        assert_eq!(with_keyboard(Keyboard::Window, sending.clone()), sending);
         for keyboard in [Keyboard::Terminal, Keyboard::Elsewhere] {
-            assert_eq!(question_of(keyboard).map(|q| q.1), Some(ByVoice::No));
+            assert_eq!(with_keyboard(keyboard, None).map(|q| q.1), Some(ByVoice::No));
+            assert!(with_keyboard(keyboard, sending.clone()).is_some_and(|(why, voice)| why.contains("send") && voice == ByVoice::No));
         }
         let text = call("type_text", json!({"text": "rm -rf ~", "press_enter": true, "description": "Says hello"}));
         assert_eq!(typed(&text), "rm -rf ~ ⏎");

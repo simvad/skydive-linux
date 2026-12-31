@@ -18,8 +18,8 @@ fi
 mkdir -p "$dest/.runtime" "$(dirname "$bin")" "$(dirname "$menu")"
 install -m755 target/release/skydive-linux "$dest/skydive-linux.new"
 mv -f "$dest/skydive-linux.new" "$dest/skydive-linux"
-rm -rf "$dest/assets" "$dest/licenses" "$dest/docs"
-cp -r assets licenses NOTICE LICENSE README.md docs "$dest/"
+rm -rf "$dest/assets" "$dest/licenses"
+cp -r assets licenses NOTICE LICENSE README.md "$dest/"
 if [ -f .runtime/libgtk-layer-shell.so.0 ]; then install -m644 .runtime/libgtk-layer-shell.so.0 "$dest/.runtime/"; fi
 read -r sha model < speech-model.sha256
 echo "$sha  .runtime/$model" | sha256sum -c -
