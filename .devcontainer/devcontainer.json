@@ -1,7 +1,7 @@
 {
   "name": "Skydive Linux",
   "image": "rust:trixie",
-  "postCreateCommand": "apt-get update && apt-get install -y git curl cmake ninja-build build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libxkbcommon0 libgtk-layer-shell0 libwayland-dev libatspi2.0-dev libvulkan-dev glslc glslang-tools desktop-file-utils && ./tools/setup-voice --libs-only",
+  "postCreateCommand": "apt-get update && apt-get install -y git curl cmake ninja-build build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libxkbcommon0 libgtk-layer-shell0 libwayland-dev libatspi2.0-dev desktop-file-utils && ./tools/setup-voice --libs-only",
   "customizations": {
     "vscode": {
       "extensions": [

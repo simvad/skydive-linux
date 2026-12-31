@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn both_sides_speak_the_same() {
         for order in [
-            Order::Step { title: "Tıklıyor".into(), main: Some((1.0, 2.0)) },
+            Order::Step { title: "Clicking".into(), main: Some((1.0, 2.0)) },
             Order::Step { title: String::new(), main: None },
             Order::Mark { x: 1.5, y: 2.5, click: true },
             Order::Rest,

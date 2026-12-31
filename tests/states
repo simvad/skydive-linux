@@ -21,7 +21,7 @@ failed, asked = [], []
 WORKS = ("click", {"x": 400, "y": 380})
 THERE = ("click", {"x": 900, "y": 600})
 # Each request, and how long the model thinks before it.
-STEPS = [(0.4, WORKS), (2.2, THERE), (2.5, None), (0.4, WORKS), (0.8, ("finish", {"summary": "Bitti."}))]
+STEPS = [(0.4, WORKS), (2.2, THERE), (2.5, None), (0.4, WORKS), (0.8, ("finish", {"summary": "Done."}))]
 
 
 class Model(http.server.BaseHTTPRequestHandler):
@@ -107,7 +107,7 @@ threading.Thread(target=model.serve_forever, daemon=True).start()
 folder = os.path.join(os.environ["XDG_CONFIG_HOME"], "skydive-linux")
 os.makedirs(folder)
 with open(os.path.join(folder, "config.toml"), "w") as f:
-    f.write(f'provider = "custom"\nmodel = "played"\napi_base = "http://127.0.0.1:{model.server_port}/v1"\nopens_typing = true\nlanguage = "tr"\n')
+    f.write(f'provider = "custom"\nmodel = "played"\napi_base = "http://127.0.0.1:{model.server_port}/v1"\nopens_typing = true\n')
 log = tempfile.mktemp()
 open(log, "w").close()
 fixture = subprocess.Popen([sys.executable, os.path.join(here, "window.py"), log])

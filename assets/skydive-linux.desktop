@@ -2,14 +2,11 @@
 Type=Application
 Name=Skydive Linux
 GenericName=Desktop assistant
-GenericName[tr]=Masaüstü asistanı
 Comment=Tell your desktop what to do, by voice or by typing
-Comment[tr]=Masaüstünüze ne yapacağını söyleyin ya da yazın
 Exec=/usr/lib/skydive-linux/skydive-linux
 Icon=skydive-linux
 Categories=Utility;Accessibility;
 Keywords=Assistant;Voice;Speech;AI;
-Keywords[tr]=Asistan;Ses;Mikrofon;Yapay zekâ;
 StartupNotify=false
 X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

@@ -131,7 +131,7 @@ async fn accel<B: serde::Serialize + zbus::zvariant::DynamicType>(bus: &Connecti
 
 async fn run_plasma(tx: &UnboundedSender<ShortcutEvent>, mut orders: UnboundedReceiver<Order>, keys: String) -> zbus::Result<()> {
     let bus = Connection::session().await?;
-    let talk = [COMPONENT, TALK, "Skydive Linux", "Skydive ile konuş"];
+    let talk = [COMPONENT, TALK, "Skydive Linux", "Talk to Skydive"];
     let stop = [COMPONENT, STOP, "Skydive Linux", "Durdur"];
     let rule = MatchRule::builder().msg_type(zbus::message::Type::Signal).interface("org.kde.kglobalaccel.Component")?.build();
     let mut signals = MessageStream::for_match_rule(rule, &bus, None).await?;
@@ -179,7 +179,7 @@ async fn run_plasma(tx: &UnboundedSender<ShortcutEvent>, mut orders: UnboundedRe
 }
 
 fn refused(keys: &str) -> ShortcutEvent {
-    ShortcutEvent::Refused(format!("{keys} kısayolu kullanılamıyor. Ayarlar'dan başka bir tane seçin."))
+    ShortcutEvent::Refused(format!("The shortcut {keys} cannot be used. Choose another one in Settings."))
 }
 
 /// What a person ties to keys where no program can.
@@ -398,7 +398,7 @@ fn as_gtk(keys: &str) -> Option<String> {
 async fn run_gnome(tx: &UnboundedSender<ShortcutEvent>, mut orders: UnboundedReceiver<Order>, keys: String) -> Result<(), String> {
     const ALL: &str = "org.gnome.settings-daemon.plugins.media-keys";
     const OWN: &str = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/skydive-linux/";
-    let by_hand = || format!("Bu masaüstü kısayolu programlara bırakmıyor. Klavye ayarlarında {keys} için şu komutu ekleyin: {}", order("talk"));
+    let by_hand = || format!("This desktop does not let programs set shortcuts. Add this command for {keys} in the keyboard settings: {}", order("talk"));
     let one = format!("{ALL}.custom-keybinding");
     let has = |name: &str| gio::SettingsSchemaSource::default().is_some_and(|s| s.lookup(name, true).is_some());
     if !super::is_desktop("GNOME") || !has(ALL) || !has(&one) {
@@ -460,7 +460,7 @@ async fn run_portal(tx: &UnboundedSender<ShortcutEvent>, keys: &str) -> zbus::Re
     let session_path = wait_session_handle(&mut responses, &req_path).await?;
 
     let mut about: HashMap<&str, Value<'_>> = HashMap::new();
-    about.insert("description", Value::from("Skydive Linux ile konuş"));
+    about.insert("description", Value::from("Talk to Skydive Linux"));
     about.insert("preferred_trigger", Value::from(keys));
     let shortcuts: Vec<(&str, HashMap<&str, Value<'_>>)> = vec![(TALK, about)];
 
@@ -523,18 +523,18 @@ async fn wait_session_handle(
 ) -> zbus::Result<OwnedObjectPath> {
     let (code, mut props) = wait_response(stream, expected_path)
         .await
-        .ok_or_else(|| zbus::Error::Failure("GlobalShortcuts yanıtı alınamadı".into()))?;
+        .ok_or_else(|| zbus::Error::Failure("no answer from GlobalShortcuts".into()))?;
     if code != 0 {
-        return Err(zbus::Error::Failure("GlobalShortcuts reddedildi".into()));
+        return Err(zbus::Error::Failure("GlobalShortcuts was refused".into()));
     }
     let handle_val = props
         .remove("session_handle")
-        .ok_or_else(|| zbus::Error::Failure("session_handle eksik".into()))?;
+        .ok_or_else(|| zbus::Error::Failure("session_handle is missing".into()))?;
     let handle_str: String = handle_val
         .try_into()
-        .map_err(|_| zbus::Error::Failure("Geçersiz session_handle".into()))?;
+        .map_err(|_| zbus::Error::Failure("invalid session_handle".into()))?;
     OwnedObjectPath::try_from(handle_str)
-        .map_err(|_| zbus::Error::Failure("Geçersiz ObjectPath".into()))
+        .map_err(|_| zbus::Error::Failure("invalid ObjectPath".into()))
 }
 
 #[cfg(test)]

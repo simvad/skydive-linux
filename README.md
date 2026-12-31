@@ -6,22 +6,19 @@
 
 **A native, local-voice desktop assistant for Linux: Plasma, GNOME, Xfce, Cinnamon, MATE, Sway and more.**
 
-[![CI](https://github.com/omerdeb/skydive-linux/actions/workflows/test.yml/badge.svg)](https://github.com/omerdeb/skydive-linux/actions/workflows/test.yml)
-[![GitHub stars](https://raw.githubusercontent.com/omerdeb/omerdeb/output/skydive-linux-stars.svg)](https://github.com/omerdeb/skydive-linux/stargazers)
-[![Downloads](https://raw.githubusercontent.com/omerdeb/omerdeb/output/skydive-linux-downloads.svg)](https://github.com/omerdeb/skydive-linux/releases)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Built with Rust](https://img.shields.io/badge/Rust-native-orange.svg)](Cargo.toml)
-[![KDE, GNOME, Xfce, Cinnamon, MATE, Sway](https://img.shields.io/badge/Desktops-KDE%20%C2%B7%20GNOME%20%C2%B7%20Xfce%20%C2%B7%20Cinnamon%20%C2%B7%20MATE%20%C2%B7%20Sway-1d99f3.svg)](#where-it-works)
-[![Local Whisper GPU](https://img.shields.io/badge/Whisper-Vulkan%20GPU-16a34a.svg)](#build)
-[![Good First Issues](https://img.shields.io/github/issues/omerdeb/skydive-linux/good%20first%20issue?label=good%20first%20issues&color=7057ff)](https://github.com/omerdeb/skydive-linux/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![Contributors](https://img.shields.io/github/contributors/omerdeb/skydive-linux?color=blue)](https://github.com/omerdeb/skydive-linux/graphs/contributors)
+Tell your Linux desktop what to do, by voice or by typing. Skydive sits as a lit cloud at the top of your screen, listens while you talk to it, and sends its own black arrow to press what you asked while keeping your mouse where it is.
 
-Tell your Linux desktop what to do, by voice or by typing. Skydive sits as a lit cloud at the top of your screen, listens until you close it, and sends its own black arrow to press what you asked while keeping your mouse where it is. [Türkçe](docs/TR.md)
-
-Watch the film with sound: [English](docs/demo.mp4) · [Türkçe](docs/demo-tr.mp4) (40 seconds)
+[Watch the film](docs/demo.mp4) (40 seconds, with sound)
 
 </div>
+
+> A fork of [omerdeb/skydive-linux](https://github.com/omerdeb/skydive-linux), in English only and made for ordinary laptops. What is different:
+>
+> - **English throughout**: the interface, the commands, the instructions to the model and the code.
+> - **A small speech model on the processor**: Whisper `base.en` (82 MB) instead of `large-v3-turbo` (574 MB) on a Vulkan graphics card. Speak English to it.
+> - **Typing into a terminal or a launcher is asked about**, with the exact text, as a terminal command always was. So are the shortcuts of the desktop itself.
+> - **Stopping a command stops all it started**, the lock screens of Sway and its kind are noticed, and only installed apps are opened without asking.
+> - **Claude Code is the first choice**, so a Claude plan is enough and no key is needed.
 
 ![Skydive on KDE Plasma, filling in the highest price on a page of used cars with its own arrow](docs/bar.png)
 
@@ -49,7 +46,7 @@ On other desktops:
 
 | | Skydive Linux | Generic desktop / browser agents |
 | --- | --- | --- |
-| **Voice recognition** | Local Whisper `large-v3-turbo` on Vulkan GPU; speaker-aware ducking (ignores headsets and dummy sinks) | Cloud-only speech APIs or text-only |
+| **Voice recognition** | Local Whisper `base.en` on the processor; speaker-aware ducking (ignores headsets and dummy sinks) | Cloud-only speech APIs or text-only |
 | **Mouse handling** | AT-SPI accessibility clicks first; borrows the cursor briefly only when needed; pauses the instant you click or type | Hijacks and moves your physical cursor |
 | **Window blur & UI** | Native GTK layer-shell + real KWin blur (`org_kde_kwin_blur_manager`) + floating cloud and arrow | Electron overlays or terminal windows |
 | **Speed & local commands** | Native input on every desktop (KWin, wlroots, X11, portal); apps, sites, search, media, volume, windows and sums run instantly without an LLM | Sends every action through a slow model loop |
@@ -58,12 +55,12 @@ On other desktops:
 
 ## What it does
 
-- **One shortcut, ongoing conversation.** Press `Ctrl+Alt+Space` to open listening (or typing, if you choose it in Settings) and keep talking until you close it. Hold the shortcut to speak one request and let go to send. Say something new while it works to redirect it, or say "stop", "cancel", or "confirm". You can also enable wake-word calling by name.
+- **One shortcut, ongoing conversation.** Press `Ctrl+Alt+Space` to open listening (or typing, if you choose it in Settings). It goes on listening for 30 seconds after each answer; Settings has other lengths, also until you close it. Hold the shortcut to speak one request and let go to send. Say something new while it works to redirect it, or say "stop", "cancel", or "confirm". You can also enable wake-word calling by name.
 - **Simple things at once.** Opening an app or a site, searching, media keys, volume, windows and sums need no model and no key.
 - **The rest with the model you choose.** OpenRouter, OpenAI, Anthropic, Google, Ollama, any compatible address, or your existing subscription plan. It gets the screen and the names and places of the buttons on it.
-- **Your voice stays here.** Whisper `large-v3-turbo` runs on the GPU through Vulkan. It is loaded when you speak and let go after five idle minutes (or kept warm if you prefer). Media playback on speakers lowers while you speak and comes back afterwards; headset and dummy streams are ignored during follow-up listening.
+- **Your voice stays here.** Whisper `base.en` runs on the processor, with no graphics card. It is loaded when you speak and let go after five idle minutes (or kept warm if you prefer). Media playback on speakers lowers while you speak and comes back afterwards; headset and dummy streams are ignored during follow-up listening.
 - **Your mouse stays yours.** Buttons and empty fields are pressed through accessibility (AT-SPI) without touching your cursor. Where only the mouse works, it borrows the pointer briefly and puts it back. (On GNOME it cannot be put back: GNOME does not say where it was.)
-- **You are in charge.** Pick individually what it asks about before acting (sending, paying, deleting, trash, closing, copying, terminal/system, passwords). A click or a key of yours pauses it until you let go; pressing `Esc` twice, or the shortcut, stops it.
+- **You are in charge.** Pick individually what it asks about before acting (sending, paying, deleting, trash, closing, copying, system, passwords). Terminal commands, and typing into a terminal or a launcher, are always asked about. A click or a key of yours pauses it until you let go; pressing `Esc` twice, or the shortcut, stops it.
 - **A second look, if you want one.** The words of each step are always checked. A small decision model you run yourself, such as [MOBIUS-1 Flash](https://huggingface.co/vllm-sr/mobius-1-flash-INT4), can also look at the place about to be pressed, so a send button that is only an icon is asked about too. See [Decision model](#decision-model).
 - **You see how it goes at a glance.** The cloud and the arrow show whether it listens, thinks, works, waits for you, could not do it or is done. The arrow leaves a trail, and says beside it what it is doing.
 
@@ -71,7 +68,7 @@ On other desktops:
 - **Three ways of working, pace and rules.** Do it, show me where to press (with a red hand-drawn mark), or preview only. Choose pace (deliberate, balanced, fast), typing or paste-only, step limit, and persistent instructions in Settings.
 - **Real blurred glass.** On KDE Plasma, KWin blurs the background behind the status pill, bar and confirmation card.
 - **More than one monitor.** It opens on your main one; pull the cloud to another and it stays there. Say "do it on the right monitor" and it works there, and takes the window along. (On GNOME it works on the one you shared.)
-- **MCP.** `skydive-linux --mcp` gives the same eyes and hands to other AI tools. The cloud and the arrow show each step, and you can stop it there. The question before sending or deleting is not asked here: that is up to the tool that uses it.
+- **MCP.** `skydive-linux --mcp` gives the same eyes and hands to other AI tools. The cloud and the arrow show each step, and you can stop it there. The question before sending or deleting is not asked here: that is up to the tool that uses it. Typing into a terminal or a launcher is refused.
 
 ![Showing where to press: a hand-drawn red ring around the button](docs/guide.png)
 
@@ -79,18 +76,9 @@ On other desktops:
 
 ## Install
 
-Download the file for your system from [the latest release](https://github.com/omerdeb/skydive-linux/releases/latest) and run this in the folder you saved it to:
+This fork has no packages of its own. [Build it](#build); `./tools/install-user` then puts it in your home folder, without root.
 
-| System | Command |
-| --- | --- |
-| Debian 13, Ubuntu 24.04, Mint 22 and newer | `sudo apt install ./skydive-linux_0.6.0_amd64.deb` |
-| Fedora | `sudo dnf install ./skydive-linux-0.6.0-1.x86_64.rpm` |
-| Arch, Manjaro, EndeavourOS | put [`PKGBUILD`](packaging/arch/PKGBUILD) in an empty folder and run `makepkg -si` there |
-| Others, or without root | `tar xf skydive-linux-0.6.0-x86_64.tar.gz && ./skydive-linux-x86_64/install.sh` |
-
-It needs a 64-bit Intel or AMD processor and glibc 2.39 or newer. `install.sh` says which libraries are missing.
-
-Start **Skydive Linux** from the menu. The first time it opens Settings, where you either choose **Continue with ChatGPT** and use the plan you already pay for, without a key, or paste the key of another provider. Both are kept in the keyring of the system.
+Start **Skydive Linux** from the menu. With [Claude Code](https://code.claude.com/docs) signed in there is nothing to set up. Another plan or an API key is chosen in Settings, and kept in the keyring of the system.
 
 ### With a plan you already have
 
@@ -114,9 +102,10 @@ For Skydive to notice your mouse and keyboard, your user must be able to read `/
 ## Build
 
 ```sh
-sudo apt install build-essential cmake ninja-build git curl glslc libvulkan-dev libgtk-3-dev libwebkit2gtk-4.1-dev libatspi2.0-dev desktop-file-utils
-git clone https://github.com/omerdeb/skydive-linux && cd skydive-linux
-./tools/setup-voice    # whisper.cpp and the speech model, about 550 MB
+sudo apt install build-essential cmake ninja-build git curl pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libatspi2.0-dev libwayland-dev desktop-file-utils
+sudo apt install libgtk-layer-shell0 pulseaudio-utils at-spi2-core   # what it needs to run
+git clone https://github.com/simvad/skydive-linux && cd skydive-linux
+./tools/setup-voice    # whisper.cpp and the speech model, 82 MB
 cargo test --release
 cargo build --release
 ./tools/install-user   # or ./tools/build-deb, build-rpm, build-tar
@@ -173,29 +162,14 @@ What you ask and a picture of the screen go to your provider, only when you ask 
 | labwc | without asking; it does not know where the windows are | add `skydive-linux --talk` to the keys in your settings |
 | Xfce, Cinnamon, MATE, Openbox, i3 and others on X11 | without asking | by itself |
 
-Every row was tried from the shortcut (or `--talk`) to the last letter written, in private sessions on virtual screens ([`tests/session`](tests/session)): Plasma 6.3, GNOME 46 and 51, and Sway, labwc, xfwm4, Muffin, Marco, Metacity, Openbox and i3 of Debian 13. Plasma is the one used daily. Written but not tried: Hyprland. Not tried: COSMIC, Budgie, LXQt. The packages were installed on fresh Debian 13, Ubuntu 24.04, Fedora 45 and Arch.
+Every row was tried by the original project, from the shortcut (or `--talk`) to the last letter written, in private sessions on virtual screens ([`tests/session`](tests/session)). This fork is used on Sway.
 
 The blur behind the glass is KWin's; elsewhere the panels are simply darker. While your desktop asks for a password or is locked, Skydive does nothing. If something does not work, `skydive-linux --doctor` says what it found.
 
 ## Contributing
 
-Pull requests are welcome — most starter tasks run **100% headless** without KDE Plasma, a GPU, or the 550 MB speech model:
-
-1. **Star this repository** (external PRs require a star; unstarred PRs are temporarily paused and reopen automatically once starred).
-2. **Set up in seconds:** open in [GitHub Codespaces](https://codespaces.new/omerdeb/skydive-linux), or run `./tools/setup-voice --libs-only && cargo test --locked` locally.
-3. **Pick a [`good first issue`](https://github.com/omerdeb/skydive-linux/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)**, comment `/claim`, and open a PR targeting `main`.
-
-Ways to help:
-
-- **Rust core, CLI & tests:** local instant commands, audio ducking, config, redaction, and unit tests.
-- **Desktop testing:** try Skydive on Hyprland, COSMIC, Budgie, or LXQt and report how input and screenshots behave.
-- **Packaging:** Nix flake, systemd user service, ARM64 builds, and distro packages.
-- **Docs & translations:** guides, MCP examples, and localized READMEs.
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for the full architecture map and PR checklist, or join [Discussion #1](https://github.com/omerdeb/skydive-linux/discussions/1).
-
-<a href="https://github.com/omerdeb/skydive-linux/graphs/contributors"><img src="https://contrib.rocks/image?repo=omerdeb/skydive-linux" alt="Contributors" /></a>
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the map of the code. What is not about this fork is better sent to [the original](https://github.com/omerdeb/skydive-linux).
 
 ## Credits
 
-The cloud, dart, app icon and black pointer in `assets/` are drawn by `tools/draw-mark`. The pictures of the desktops are of the real program in private sessions; the page of used cars was made for them, and its cars and the penguin are generated pictures. What the film is made of, and whose the wind in it is, is in [NOTICE](NOTICE). The settings layout and the KWin approach started from [Versailles](https://github.com/graseeel/Versailles). Everything else that is not ours is in [NOTICE](NOTICE). Independent project, not affiliated with OpenAI or Skydive. [Apache-2.0](LICENSE)
+Skydive Linux is the work of [omerdeb and its contributors](https://github.com/omerdeb/skydive-linux/graphs/contributors). The cloud, dart, app icon and black pointer in `assets/` are drawn by `tools/draw-mark`. The pictures of the desktops are of the real program in private sessions; the page of used cars was made for them, and its cars and the penguin are generated pictures. What the film is made of, and whose the wind in it is, is in [NOTICE](NOTICE). The settings layout and the KWin approach started from [Versailles](https://github.com/graseeel/Versailles). Everything else that is not ours is in [NOTICE](NOTICE). Independent project, not affiliated with OpenAI or Skydive. [Apache-2.0](LICENSE)

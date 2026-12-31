@@ -4,7 +4,7 @@ use crate::{
     agent::{call_summary, Runs},
     cloud::Cloud,
     config::Config,
-    desktop::{wayland::CapturedFrame, DesktopController},
+    desktop::{wayland::CapturedFrame, DesktopController, Keyboard},
     llm::ToolCall,
 };
 use serde_json::{json, Value};
@@ -54,7 +54,7 @@ impl Host {
     }
 
     async fn look(&self) -> Result<(CapturedFrame, String, String), String> {
-        let title = summary("observe_screen", &json!({}), &Config::load());
+        let title = summary("observe_screen", &json!({}));
         // The first look does not wait for the cloud to open.
         let was_shown = self.cloud.is_shown();
         if was_shown {
@@ -72,7 +72,7 @@ impl Host {
         let desktop = &self.desktop;
         let number = |name: &str| a[name].as_f64().unwrap_or(500.0);
         let words = |name: &str| a[name].as_str().unwrap_or("");
-        self.show(summary(&action, &a, &cfg)).await;
+        self.show(summary(&action, &a)).await;
         let at = match action.as_str() {
             "click" | "move_mouse" | "scroll" => Some((number("x"), number("y"))),
             "drag" => Some((number("x2"), number("y2"))),
@@ -84,6 +84,10 @@ impl Host {
         tokio::time::sleep(cfg.pace.pause()).await;
         if self.runs.was_touched() {
             return Err(BUSY.into());
+        }
+        // Nobody can be asked here, so what would run a command is not typed at all.
+        if matches!(action.as_str(), "type_text" | "press_keys") && desktop.keyboard(words("app")).await != Keyboard::Window {
+            return Err("The keyboard is in a terminal or outside the windows. Nothing is typed there through MCP.".into());
         }
         match action.as_str() {
             "click" => {
@@ -116,12 +120,12 @@ impl Host {
     }
 }
 
-/// What the cloud says, in the language of the person.
-fn summary(action: &str, a: &Value, cfg: &Config) -> String {
+/// What the cloud says.
+fn summary(action: &str, a: &Value) -> String {
     match (action, a["work"].as_str()) {
-        ("window", Some("front")) => format!("{}: {}", cfg.say("Öne getiriyor", "Bringing to the front"), a["title"].as_str().unwrap_or("")),
-        ("window", _) => cfg.say("Pencereyi düzenliyor", "Arranging the window"),
-        _ => call_summary(&ToolCall { id: String::new(), name: action.to_owned(), arguments: a.clone() }, cfg),
+        ("window", Some("front")) => format!("Bringing to the front: {}", a["title"].as_str().unwrap_or("")),
+        ("window", _) => "Arranging the window".into(),
+        _ => call_summary(&ToolCall { id: String::new(), name: action.to_owned(), arguments: a.clone() }),
     }
 }
 

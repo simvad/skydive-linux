@@ -13,7 +13,10 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     ffi::OsString,
-    os::unix::{fs::DirBuilderExt, net::UnixStream},
+    os::unix::{
+        fs::{DirBuilderExt, PermissionsExt},
+        net::UnixStream,
+    },
     path::PathBuf,
     process::Stdio,
     sync::{Arc, Mutex, RwLock},
@@ -125,12 +128,17 @@ impl Drop for Outside {
     }
 }
 
+/// What would make Claude Code send the requests, and the pictures of the screen, somewhere else than to the plan.
+const NOT_THE_PLAN: [&str; 7] = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDECODE"];
+
 fn key(cfg: &Config, rules: &str) -> String {
     format!("{:?} {} {} {rules}", cfg.provider, cfg.model, cfg.agent_command)
 }
 
 fn private_dir(dir: PathBuf) -> Result<PathBuf, String> {
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let made = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir);
+    // One that was already there keeps its own mode.
+    made.and_then(|_| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(dir)
 }
 
@@ -141,9 +149,9 @@ impl Outside {
     }
 
     pub async fn start(cfg: &Config, rules: &str, tools: Vec<ToolDef>) -> Result<Self, String> {
-        let program = program(cfg).ok_or("Bu sağlayıcının programı yok.")?;
-        let name = program.run.first().ok_or("Ayarlar'da programın komutunu yazın.")?;
-        let file = find(name).ok_or_else(|| format!("“{name}” kurulu değil. Kurup giriş yapın, sonra yeniden deneyin."))?;
+        let program = program(cfg).ok_or("This provider has no program.")?;
+        let name = program.run.first().ok_or("Enter the command of the program in Settings.")?;
+        let file = find(name).ok_or_else(|| format!("“{name}” is not installed. Install it, sign in, and try again."))?;
         let is_claude = cfg.provider == Provider::ClaudeCode;
 
         // An empty folder of its own: there is nothing in it to read, and no project whose settings would count.
@@ -155,7 +163,7 @@ impl Outside {
         ]});
         std::fs::write(place.join("opencode.json"), limits.to_string()).map_err(|e| e.to_string())?;
         let socket = private_dir(glib::user_runtime_dir().join("skydive-linux"))?.join(uuid::Uuid::new_v4().to_string());
-        let listener = UnixListener::bind(&socket).map_err(|e| format!("Araçlar açılamadı: {e}"))?;
+        let listener = UnixListener::bind(&socket).map_err(|e| format!("Could not open the tools: {e}"))?;
         let (wish, wishes) = mpsc::unbounded_channel();
         let server = tokio::spawn(serve(listener, Arc::new(tools), wish));
 
@@ -174,7 +182,9 @@ impl Outside {
                 command.args(["--model", &cfg.model]);
             }
             // The plan is what was chosen: with a key it would be billed to the key.
-            command.env_remove("ANTHROPIC_API_KEY").env_remove("ANTHROPIC_AUTH_TOKEN").env_remove("CLAUDECODE");
+            for name in NOT_THE_PLAN {
+                command.env_remove(name);
+            }
         }
         command.env("PATH", path()).current_dir(&place).process_group(0).kill_on_drop(true);
         let mut child = command
@@ -182,7 +192,7 @@ impl Outside {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| format!("“{name}” başlatılamadı: {e}"))?;
+            .map_err(|e| format!("Could not start “{name}”: {e}"))?;
         let (input, output, problems) = (child.stdin.take().unwrap(), child.stdout.take().unwrap(), child.stderr.take().unwrap());
 
         let (line, lines) = mpsc::unbounded_channel();
@@ -226,7 +236,7 @@ impl Outside {
             said: String::new(),
         };
         if !is_claude {
-            tokio::time::timeout(TO_START, it.open_session(cfg, &place, bridge)).await.map_err(|_| it.broken("yanıt vermedi"))??;
+            tokio::time::timeout(TO_START, it.open_session(cfg, &place, bridge)).await.map_err(|_| it.broken("did not answer"))??;
         }
         Ok(it)
     }
@@ -272,7 +282,7 @@ impl Outside {
         let low = why.to_lowercase();
         let is_out = ["log in", "login", "logged in", "sign in", "authenticat", "auth_required", "unauthorized"].iter().any(|w| low.contains(w));
         if is_out && !self.program.sign_in.is_empty() {
-            return format!("“{name}” programında giriş yapılmamış. Terminalde şunu çalıştırın: {}", self.program.sign_in);
+            return format!("Not signed in to “{name}”. Run this in a terminal: {}", self.program.sign_in);
         }
         redact::scrub(&format!("{name}: {why}"))
     }
@@ -311,14 +321,14 @@ impl Outside {
             return Err(self.explained("auth_required"));
         }
         let detail = error["data"]["message"].as_str().or(error["data"].as_str()).or(error["message"].as_str());
-        Err(self.explained(detail.unwrap_or("hata")))
+        Err(self.explained(detail.unwrap_or("error")))
     }
 
     async fn ended(&mut self) -> String {
         // What it wrote last may still be on its way.
         let _ = tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await;
         tokio::time::sleep(Duration::from_millis(50)).await;
-        self.broken("beklenmedik biçimde kapandı")
+        self.broken("closed unexpectedly")
     }
 
     /// What it asks for or tells by the way.
@@ -378,13 +388,13 @@ impl Outside {
             if self.is_claude {
                 if line["type"] == "result" {
                     let said = line["result"].as_str().unwrap_or("");
-                    let why = line["errors"][0].as_str().or(line["subtype"].as_str()).unwrap_or("hata");
+                    let why = line["errors"][0].as_str().or(line["subtype"].as_str()).unwrap_or("error");
                     return if line["is_error"] == true || !line["result"].is_string() { Err(self.explained(if said.is_empty() { why } else { said })) } else { Ok(Event::End(said.to_owned())) };
                 }
             } else if line["id"] == self.asked && line["method"].is_null() {
                 let done = self.result(line)?;
                 if done["stopReason"] == "refusal" {
-                    return Err("Model bu isteği yanıtlamayı reddetti.".into());
+                    return Err("The model refused to answer this request.".into());
                 }
                 return Ok(Event::End(std::mem::take(&mut self.said)));
             } else {
@@ -474,7 +484,7 @@ async fn serve(listener: UnixListener, tools: Arc<Vec<ToolDef>>, wishes: mpsc::U
                         // Meanwhile it may say more.
                         let reply = reply.clone();
                         tokio::spawn(async move {
-                            let (words, picture) = given.await.unwrap_or_else(|_| ("Yapılmadı.".into(), None));
+                            let (words, picture) = given.await.unwrap_or_else(|_| ("Not done.".into(), None));
                             let mut content = vec![json!({"type": "text", "text": words})];
                             content.extend(picture.map(|data| json!({"type": "image", "data": data, "mimeType": "image/jpeg"})));
                             let _ = reply.send(json!({"jsonrpc": "2.0", "id": message["id"], "result": {"content": content}}));
@@ -517,7 +527,7 @@ pub async fn try_it(cfg: &Config) -> Result<(), String> {
             }
         }
     };
-    tokio::time::timeout(Duration::from_secs(75), answer).await.map_err(|_| "Yanıt gelmedi. Yeniden deneyin.")?
+    tokio::time::timeout(Duration::from_secs(75), answer).await.map_err(|_| "No answer came. Try again.")?
 }
 
 #[cfg(test)]

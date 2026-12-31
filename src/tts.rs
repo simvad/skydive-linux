@@ -49,18 +49,13 @@ impl TtsPlayer {
         self.starting.load(Ordering::Relaxed) || self.active.lock().is_ok_and(|mut list| list.iter_mut().any(|c| matches!(c.try_wait(), Ok(None))))
     }
 
-    pub fn speak(&self, text: &str, lang: &str) {
+    pub fn speak(&self, text: &str) {
         let cleaned = text.trim();
         if cleaned.is_empty() {
             return;
         }
         self.stop();
         let msg = cleaned.chars().take(700).collect::<String>();
-        let lang_code = if lang.eq_ignore_ascii_case("en") {
-            "en"
-        } else {
-            "tr"
-        };
         let active = self.active.clone();
         let is_service = self.is_service.clone();
         self.starting.store(true, Ordering::Relaxed);
@@ -70,7 +65,7 @@ impl TtsPlayer {
             .name("tts-player".into())
             .spawn(move || {
                 let _starting = starting;
-                if let Some((piper_bin, model_path)) = find_piper_voice(lang_code) {
+                if let Some((piper_bin, model_path)) = find_piper_voice() {
                     if let Ok(mut piper) = Command::new(piper_bin)
                         .args(["--model"])
                         .arg(model_path)
@@ -109,7 +104,7 @@ impl TtsPlayer {
                 }
                 if glib::find_program_in_path("spd-say").is_some() {
                     if let Ok(child) = Command::new("spd-say")
-                        .args(["--wait", "-l", lang_code, "--", &msg])
+                        .args(["--wait", "-l", "en", "--", &msg])
                         .stdout(Stdio::null())
                         .stderr(Stdio::null())
                         .spawn()
@@ -125,7 +120,8 @@ impl TtsPlayer {
     }
 }
 
-fn find_piper_voice(lang: &str) -> Option<(PathBuf, PathBuf)> {
+/// An English one, or else whichever there is.
+fn find_piper_voice() -> Option<(PathBuf, PathBuf)> {
     let bin = glib::find_program_in_path("piper")?;
     let home = std::env::var_os("HOME")?;
     let dir = PathBuf::from(home).join(".local/share/skydive-linux/voices");
@@ -139,7 +135,7 @@ fn find_piper_voice(lang: &str) -> Option<(PathBuf, PathBuf)> {
                 .and_then(|n| n.to_str())
                 .unwrap_or("")
                 .to_ascii_lowercase();
-            if fname.starts_with(lang) || fname.contains(&format!("-{lang}_")) {
+            if fname.starts_with("en") || fname.contains("-en_") {
                 return Some((bin, path));
             }
             if fallback.is_none() {

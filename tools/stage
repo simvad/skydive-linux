@@ -20,12 +20,12 @@ mkdir -p "$stage/usr/bin" "$dst/assets" "$dst/.runtime" "$doc/licenses"
 install -m644 assets/icon.png "$dst/assets/"
 install -m755 "$bin" "$dst/skydive-linux"
 ln -s ../lib/skydive-linux/skydive-linux "$stage/usr/bin/skydive-linux"
-echo "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2  .runtime/ggml-large-v3-turbo-q5_0.bin" | sha256sum -c - >&2
-install -m644 .runtime/ggml-large-v3-turbo-q5_0.bin "$dst/.runtime/"
+read -r sha model < speech-model.sha256
+echo "$sha  .runtime/$model" | sha256sum -c - >&2
+install -m644 ".runtime/$model" "$dst/.runtime/"
 install -Dm644 assets/skydive-linux.desktop "$stage/usr/share/applications/skydive-linux.desktop"
 install -Dm644 assets/icon.png "$stage/usr/share/icons/hicolor/512x512/apps/skydive-linux.png"
 install -m644 LICENSE NOTICE README.md "$doc/"
-install -Dm644 docs/TR.md "$doc/docs/TR.md"
 install -m644 licenses/* "$doc/licenses/"
 find "$stage" -type d -exec chmod 755 {} +
 find "$stage" -exec touch --no-dereference --date="@${SOURCE_DATE_EPOCH:-1782864000}" {} +

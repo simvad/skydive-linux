@@ -37,22 +37,41 @@ pub fn is_desktop(name: &str) -> bool {
     std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default().to_ascii_uppercase().contains(name)
 }
 
-const UNSEEN: &str = "[Bu pencerede şifre alanı var. Bu masaüstü alanın yerini bildirmediği için görüntü karartıldı. Şifreyi kullanıcı girmeli; alan kapanınca yeniden bak.]\n";
+const UNSEEN: &str = "[This window has a password field. This desktop does not tell where it is, so the picture is blacked out. The user must enter the password; look again once the field is gone.]\n";
+
+/// Without it a password would be in the picture like anything else, so nothing is looked at or typed.
+async fn knows_passwords() -> Result<(), String> {
+    if tokio::task::spawn_blocking(access::is_reachable).await.unwrap_or(false) {
+        return Ok(());
+    }
+    Err("The accessibility service does not answer, so password fields cannot be hidden. Restart it with: systemctl --user restart at-spi-dbus-bus. Then start Skydive and your other programs again.".into())
+}
 
 /// Whether there is something now that only the person may answer: the lock of the screen, or a password asked for by the desktop
 /// itself, which on GNOME and Cinnamon is no window of its own.
 pub(crate) async fn may_act(bus: &zbus::Connection) -> Result<(), String> {
     if is_locked(bus).await {
-        return Err("Ekran kilitli.".into());
+        return Err("The screen is locked.".into());
     }
     if ["GNOME", "CINNAMON", "BUDGIE"].iter().any(|d| is_desktop(d)) && tokio::task::spawn_blocking(access::shell_asks_password).await.unwrap_or(false) {
-        return Err("Sistem şifre soruyor. Bunu yalnız siz yanıtlayabilirsiniz.".into());
+        return Err("The system is asking for a password. Only you can answer that.".into());
     }
     Ok(())
 }
 
+/// Lockers that tell nobody on the bus, as those of Sway and Hyprland. They run only while the screen is locked.
+const LOCKERS: [&str; 7] = ["swaylock", "hyprlock", "gtklock", "waylock", "i3lock", "xsecurelock", "slock"];
+
+fn runs_a_locker() -> bool {
+    let running = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    running.filter_map(|p| std::fs::read_to_string(p.path().join("comm")).ok()).any(|name| LOCKERS.contains(&name.trim_end()))
+}
+
 /// Whether the person has locked the screen. Each desktop has its own name for who knows; nobody is started only to be asked.
 pub(crate) async fn is_locked(bus: &zbus::Connection) -> bool {
+    if runs_a_locker() {
+        return true;
+    }
     const KNOW: [(&str, &str); 5] = [
         ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"),
         ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
@@ -71,6 +90,16 @@ pub(crate) async fn is_locked(bus: &zbus::Connection) -> bool {
         }
     }
     false
+}
+
+/// Who gets the keys that are pressed now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Keyboard {
+    Window,
+    /// What is typed there is a command.
+    Terminal,
+    /// No window: a launcher, a panel or a question of the system, which may also start whatever is typed.
+    Elsewhere,
 }
 
 #[derive(Clone)]
@@ -105,8 +134,8 @@ pub fn first_of(ids: &[&str]) -> Option<gio::AppInfo> {
 
 /// By the name of its desktop file.
 pub fn launch(id: &str) -> Result<(), String> {
-    let app = gio::DesktopAppInfo::new(id).ok_or_else(|| format!("Uygulama bulunamadı: {id}"))?;
-    app.launch(&[], gio::AppLaunchContext::NONE).map_err(|e| format!("Uygulama başlatılamadı: {e}"))
+    let app = gio::DesktopAppInfo::new(id).ok_or_else(|| format!("App not found: {id}"))?;
+    app.launch(&[], gio::AppLaunchContext::NONE).map_err(|e| format!("Could not start the app: {e}"))
 }
 
 impl DesktopController {
@@ -184,7 +213,7 @@ impl DesktopController {
         match &self.way {
             Way::Kwin(kwin) => kwin.desktop().await,
             Way::Plain(plain) => plain.desktop().await,
-            Way::Portal(_) => Err("GNOME'da ekranı siz seçersiniz: Ayarlar'dan paylaşımı sıfırlayıp öteki ekranı paylaşın.".into()),
+            Way::Portal(_) => Err("On GNOME you choose the screen: reset the sharing in Settings and share the other screen.".into()),
         }
     }
 
@@ -214,12 +243,12 @@ impl DesktopController {
     pub async fn use_screen(&self, number: usize, with_window: bool) -> Result<String, String> {
         let desktop = self.desktop().await?;
         let all = desktop.in_order();
-        let screen = *number.checked_sub(1).and_then(|i| all.get(i)).ok_or_else(|| format!("{} ekran var.", all.len()))?;
-        let mut done = format!("{number}. ekrana geçildi.");
+        let screen = *number.checked_sub(1).and_then(|i| all.get(i)).ok_or_else(|| format!("There are {} screens.", all.len()))?;
+        let mut done = format!("Now on screen {number}.");
         if with_window {
-            let front = desktop.front().ok_or("Taşınacak pencere yok.")?;
+            let front = desktop.front().ok_or("There is no window to move.")?;
             self.to_screen(front, screen).await?;
-            done = format!("\"{}\" {number}. ekrana taşındı.", front.title);
+            done = format!("Moved \"{}\" to screen {number}.", front.title);
         } else if let Some(window) = desktop.front_on(screen).filter(|w| !w.focused) {
             // What is typed goes to the window with the keyboard.
             match &self.way {
@@ -259,7 +288,7 @@ impl DesktopController {
         let Some(name) = self.chosen() else { return Ok(()) };
         let desktop = self.desktop().await?;
         match desktop.front().filter(|w| w.focused).and_then(|w| desktop.screen_of(w)) {
-            Some(screen) if screen.name != name => Err("Klavye başka ekrandaki pencerede. Önce bu ekranda yazılacak pencereye tıkla ya da onu buraya taşı.".into()),
+            Some(screen) if screen.name != name => Err("The keyboard is in a window on another screen. First click the window to type in on this screen, or move it here.".into()),
             _ => Ok(()),
         }
     }
@@ -291,7 +320,7 @@ impl DesktopController {
                 let mut title = String::new();
                 if work == "close" {
                     let desktop = kwin.desktop().await?;
-                    let front = desktop.front().ok_or("Açık pencere yok.")?;
+                    let front = desktop.front().ok_or("There is no open window.")?;
                     with = serde_json::json!({"id": front.id});
                     title = front.title.clone();
                 }
@@ -310,7 +339,7 @@ impl DesktopController {
                     "next" => "super+pagedown",
                     "prev" => "super+pageup",
                     "overview" => "super",
-                    _ => return Err("Bu komut bu masaüstünde yok.".into()),
+                    _ => return Err("This desktop does not have that command.".into()),
                 };
                 portal.press_keys(&[keys.into()]).await.map(|_| String::new())
             }
@@ -322,12 +351,13 @@ impl DesktopController {
         match &self.way {
             Way::Kwin(kwin) => kwin.bring(words).await,
             Way::Plain(plain) => plain.bring(words).await,
-            Way::Portal(_) => Err("Bu masaüstü pencereleri dışarıya bildirmiyor.".into()),
+            Way::Portal(_) => Err("This desktop does not tell other programs about its windows.".into()),
         }
     }
 
     /// The screen, and in words what is in the window in front.
     pub async fn observe(&self, may_ask: bool) -> Result<(CapturedFrame, String, String), String> {
+        knows_passwords().await?;
         let chosen = self.chosen();
         let (frame, tree, screens) = match &self.way {
             Way::Kwin(kwin) => kwin.observe(chosen.as_deref()).await?,
@@ -400,8 +430,21 @@ impl DesktopController {
         }
     }
 
+    pub async fn keyboard(&self, active_app: &str) -> Keyboard {
+        let desktop = match &self.way {
+            Way::Kwin(kwin) => kwin.desktop().await,
+            Way::Plain(plain) => plain.desktop().await,
+            // The portal tells nothing of the windows: only the program itself does.
+            Way::Portal(_) if keys::is_terminal_app(active_app) => return Keyboard::Terminal,
+            Way::Portal(_) => return Keyboard::Window,
+        };
+        // Who cannot be seen is not taken to be harmless.
+        desktop.map_or(Keyboard::Elsewhere, |d| d.keyboard())
+    }
+
     /// `paste`: at once, through the clipboard, which is given back.
     pub async fn type_text(&self, text: &str, active_app: &str, paste: bool) -> Result<(), String> {
+        knows_passwords().await?;
         self.keys_are_seen().await?;
         match &self.way {
             Way::Kwin(kwin) => kwin.type_text(text, paste).await,
@@ -409,7 +452,7 @@ impl DesktopController {
             Way::Portal(portal) => {
                 let tree = tokio::task::spawn_blocking(access::inspect_active_ui).await.ok().flatten();
                 if tree.iter().flat_map(|t| &t.elements).any(|e| e.secret && e.focused) {
-                    return Err("Şifre alanına yazmam. Şifreyi siz girin.".into());
+                    return Err("I do not type in password fields. Enter the password yourself.".into());
                 }
                 portal.type_text(text, active_app, paste).await
             }
@@ -428,29 +471,28 @@ impl DesktopController {
     pub fn open_app(&self, query: &str) -> Result<String, String> {
         let q = norm(query);
         if q.is_empty() {
-            return Err("Uygulama adı boş.".into());
+            return Err("The name of the app is empty.".into());
         }
-        // Friendly Turkish aliases mapped to common Linux desktop IDs or names.
+        // What everybody calls them, for programs that each desktop names otherwise.
         let alias_candidates: &[&str] = match q.as_str() {
-            "hesap makinesi" | "hesap makinesini" | "kalkulator" | "calculator" | "calc" => CALCULATORS,
-            "dosyalar" | "dosya yoneticisi" | "files" | "dolphin" => FILES,
-            "tarayici" | "firefox" | "web" | "internet" => BROWSERS,
+            "calculator" | "calc" => CALCULATORS,
+            "files" | "file manager" | "dolphin" => FILES,
+            "browser" | "web browser" | "firefox" | "web" | "internet" => BROWSERS,
             "chrome" | "google chrome" | "chromium" => {
                 &["google-chrome", "chromium", "chromium-browser", "com.google.Chrome"]
             }
-            "terminal" | "konsol" | "konsole" | "ucbirim" | "uçbirim" => TERMINALS,
-            "ayarlar" | "sistem ayarlari" | "settings" => SETTINGS,
-            "not defteri" | "metin duzenleyici" | "editor" | "kate" | "kwrite" => EDITORS,
-            "ekran goruntusu" | "spectacle" | "screenshot" => SCREENSHOTS,
-            "kod" | "vscode" | "vs code" | "code" => &["code", "codium"],
+            "terminal" | "console" | "konsole" => TERMINALS,
+            "settings" | "system settings" => SETTINGS,
+            "text editor" | "notepad" | "editor" | "kate" | "kwrite" => EDITORS,
+            "spectacle" | "screenshot" => SCREENSHOTS,
+            "vscode" | "vs code" | "code" => &["code", "codium"],
             "discord" | "vesktop" => &["vesktop", "discord"],
-            "satranc" | "satranç" | "chess" | "skydive chess" | "satranc makinesi" | "satranç makinesi" => &["skydive-chess"],
             _ => &[],
         };
 
         if let Some(app) = first_of(alias_candidates) {
-            app.launch(&[], gio::AppLaunchContext::NONE).map_err(|e| format!("Uygulama başlatılamadı: {e}"))?;
-            return Ok(format!("{} açıldı.", app.name()));
+            app.launch(&[], gio::AppLaunchContext::NONE).map_err(|e| format!("Could not start the app: {e}"))?;
+            return Ok(format!("Opened {}.", app.name()));
         }
 
         // Fuzzy search all installed desktop apps.
@@ -477,30 +519,21 @@ impl DesktopController {
 
         if let Some((_, app)) = best {
             app.launch(&[], gio::AppLaunchContext::NONE)
-                .map_err(|e| format!("Uygulama başlatılamadı: {e}"))?;
-            return Ok(format!("{} açıldı.", app.name()));
+                .map_err(|e| format!("Could not start the app: {e}"))?;
+            return Ok(format!("Opened {}.", app.name()));
         }
 
-        // Direct binary fallback only if it exists on PATH and has no shell metacharacters.
-        if !query.contains([' ', ';', '&', '|', '`', '$', '/']) {
-            if let Some(path) = glib::find_program_in_path(query) {
-                Command::new(path)
-                    .spawn()
-                    .map_err(|e| format!("{query} başlatılamadı: {e}"))?;
-                return Ok(format!("{query} açıldı."));
-            }
-        }
-
-        Err(format!("Uygulama bulunamadı: {query}"))
+        // Not whatever is on the PATH: "poweroff" is there too. That is for `run_command`, which asks.
+        Err(format!("App not found: {query}"))
     }
 
     pub fn open_url(&self, url: &str) -> Result<String, String> {
         let trimmed = url.trim();
         if !(trimmed.starts_with("https://") || trimmed.starts_with("http://")) {
-            return Err("Yalnızca http:// veya https:// bağlantıları açılabilir.".into());
+            return Err("Only http:// and https:// links can be opened.".into());
         }
-        browse(trimmed).map_err(|e| format!("Bağlantı açılamadı: {e}"))?;
-        Ok(format!("Tarayıcıda açıldı: {trimmed}"))
+        browse(trimmed).map_err(|e| format!("Could not open the link: {e}"))?;
+        Ok(format!("Opened in the browser: {trimmed}"))
     }
 }
 

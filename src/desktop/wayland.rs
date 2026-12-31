@@ -253,7 +253,7 @@ impl WaylandPortal {
             &(&session, opts, stream.node_id, x, y),
         )
         .await
-        .map_err(|e| format!("Fare hareketi başarısız: {e}"))?;
+        .map_err(|e| format!("Could not move the mouse: {e}"))?;
         Ok(())
     }
 
@@ -272,7 +272,7 @@ impl WaylandPortal {
             &(&session, empty.clone(), stream.node_id, x, y),
         )
         .await
-        .map_err(|e| format!("Fare konumlandırılamadı: {e}"))?;
+        .map_err(|e| format!("Could not place the mouse: {e}"))?;
         tokio::time::sleep(Duration::from_millis(28)).await;
 
         let count = if double { 2 } else { 1 };
@@ -285,7 +285,7 @@ impl WaylandPortal {
                 &(&session, empty.clone(), btn, 1u32),
             )
             .await
-            .map_err(|e| format!("Tıklama başarısız: {e}"))?;
+            .map_err(|e| format!("Could not click: {e}"))?;
             tokio::time::sleep(Duration::from_millis(25)).await;
             bus.call_method(
                 Some(PORTAL_SERVICE),
@@ -295,7 +295,7 @@ impl WaylandPortal {
                 &(&session, empty.clone(), btn, 0u32),
             )
             .await
-            .map_err(|e| format!("Tıklama bırakılamadı: {e}"))?;
+            .map_err(|e| format!("Could not let go of the button: {e}"))?;
             if i + 1 < count {
                 tokio::time::sleep(Duration::from_millis(55)).await;
             }
@@ -318,7 +318,7 @@ impl WaylandPortal {
             &(&session, empty.clone(), stream.node_id, sx, sy),
         )
         .await
-        .map_err(|e| format!("Sürükleme başlangıcı başarısız: {e}"))?;
+        .map_err(|e| format!("Could not start dragging: {e}"))?;
         tokio::time::sleep(Duration::from_millis(25)).await;
         bus.call_method(
             Some(PORTAL_SERVICE),
@@ -328,7 +328,7 @@ impl WaylandPortal {
             &(&session, empty.clone(), keys::BTN_LEFT, 1u32),
         )
         .await
-        .map_err(|e| format!("Sürükleme basış başarısız: {e}"))?;
+        .map_err(|e| format!("Could not press to drag: {e}"))?;
         let steps = 12;
         for step in 1..=steps {
             let t = step as f64 / steps as f64;
@@ -353,7 +353,7 @@ impl WaylandPortal {
             &(&session, empty, keys::BTN_LEFT, 0u32),
         )
         .await
-        .map_err(|e| format!("Sürükleme bırakma başarısız: {e}"))?;
+        .map_err(|e| format!("Could not drop: {e}"))?;
         Ok(())
     }
 
@@ -381,7 +381,7 @@ impl WaylandPortal {
                 &(&session, empty.clone(), 0u32, dy),
             )
             .await
-            .map_err(|e| format!("Dikey kaydırma başarısız: {e}"))?;
+            .map_err(|e| format!("Could not scroll vertically: {e}"))?;
         }
         if dx != 0 {
             bus.call_method(
@@ -392,7 +392,7 @@ impl WaylandPortal {
                 &(&session, empty, 1u32, dx),
             )
             .await
-            .map_err(|e| format!("Yatay kaydırma başarısız: {e}"))?;
+            .map_err(|e| format!("Could not scroll horizontally: {e}"))?;
         }
         Ok(())
     }
@@ -402,7 +402,7 @@ impl WaylandPortal {
         self.connect().await?;
         let tokens = keys::expand_key_tokens(raw_keys);
         if tokens.is_empty() {
-            return Err("Tuş belirtilmedi.".into());
+            return Err("No key was given.".into());
         }
         let (bus, session, _) = self.session_tuple().await?;
         let empty: HashMap<&str, Value<'_>> = HashMap::new();
@@ -413,7 +413,7 @@ impl WaylandPortal {
             } else if let Some(sym) = keys::x11_keysym(t) {
                 codes.push((false, sym));
             } else {
-                return Err(format!("Bilinmeyen tuş: {t}"));
+                return Err(format!("Unknown key: {t}"));
             }
         }
         for &(is_code, val) in &codes {
@@ -430,7 +430,7 @@ impl WaylandPortal {
                 &(&session, empty.clone(), val, 1u32),
             )
             .await
-            .map_err(|e| format!("Tuş basma başarısız: {e}"))?;
+            .map_err(|e| format!("Could not press the key: {e}"))?;
             tokio::time::sleep(Duration::from_millis(12)).await;
         }
         for &(is_code, val) in codes.iter().rev() {
@@ -489,7 +489,7 @@ impl WaylandPortal {
                 &(&session, empty.clone(), sym, 1u32),
             )
             .await
-            .map_err(|e| format!("Yazma başarısız: {e}"))?;
+            .map_err(|e| format!("Could not type: {e}"))?;
             tokio::time::sleep(Duration::from_millis(6)).await;
             let _ = bus
                 .call_method(
@@ -509,7 +509,7 @@ impl WaylandPortal {
         let guard = self.inner.lock().await;
         let sess = guard
             .as_ref()
-            .ok_or_else(|| "Wayland ekran oturumu bağlı değil.".to_owned())?;
+            .ok_or("The Wayland screen session is not connected.")?;
         Ok((sess.bus.clone(), sess.session_path.clone(), sess.stream.clone()))
     }
 }
@@ -548,8 +548,8 @@ async fn wait_portal_reply(
     loop {
         let msg = tokio::time::timeout_at(deadline, responses.next())
             .await
-            .map_err(|_| "Wayland izin penceresi zaman aşımına uğradı.".to_owned())?
-            .ok_or_else(|| "Portal bağlantısı kapandı.".to_owned())?
+            .map_err(|_| "The Wayland permission window timed out.")?
+            .ok_or("The portal connection was closed.")?
             .map_err(|e| e.to_string())?;
         if msg.header().path() != Some(expected) {
             continue;
@@ -557,11 +557,11 @@ async fn wait_portal_reply(
         let (code, props): (u32, HashMap<String, OwnedValue>) = msg
             .body()
             .deserialize()
-            .map_err(|e| format!("Portal yanıtı okunamadı: {e}"))?;
+            .map_err(|e| format!("Could not read the answer of the portal: {e}"))?;
         return match code {
             0 => Ok(props),
-            1 => Err("Ekran ve kontrol izni iptal edildi.".into()),
-            _ => Err(format!("Portal isteği reddedildi (kod {code}).")),
+            1 => Err("You did not allow sharing the screen and the control.".into()),
+            _ => Err(format!("The portal refused the request (code {code}).")),
         };
     }
 }
@@ -572,7 +572,7 @@ async fn open_combined_session(
 ) -> Result<(PortalSession, Option<String>), String> {
     let bus = Connection::session()
         .await
-        .map_err(|e| format!("D-Bus oturumuna bağlanılamadı: {e}"))?;
+        .map_err(|e| format!("Could not connect to the session bus: {e}"))?;
     introduce(&bus).await;
     let mut responses = signals(&bus, REQUEST_IFACE, "Response").await?;
     let mut closed = signals(&bus, SESSION_IFACE, "Closed").await?;
@@ -594,14 +594,14 @@ async fn open_combined_session(
             &create_opts,
         )
         .await
-        .map_err(|e| format!("RemoteDesktop CreateSession başarısız: {e}"))?;
+        .map_err(|e| format!("RemoteDesktop CreateSession failed: {e}"))?;
     let req1: OwnedObjectPath = reply.body().deserialize().map_err(|e| e.to_string())?;
     let mut created = wait_portal_reply(&mut responses, &req1, Duration::from_secs(20)).await?;
     let session_str: String = created
         .remove("session_handle")
-        .ok_or_else(|| "session_handle eksik.".to_owned())?
+        .ok_or("session_handle is missing.")?
         .try_into()
-        .map_err(|_| "session_handle geçersiz.".to_owned())?;
+        .map_err(|_| "session_handle is invalid.")?;
     let session_path =
         OwnedObjectPath::try_from(session_str).map_err(|e| format!("session path: {e}"))?;
 
@@ -623,7 +623,7 @@ async fn open_combined_session(
             &(&session_path, dev_opts),
         )
         .await
-        .map_err(|e| format!("RemoteDesktop SelectDevices başarısız: {e}"))?;
+        .map_err(|e| format!("RemoteDesktop SelectDevices failed: {e}"))?;
     let req2: OwnedObjectPath = reply.body().deserialize().map_err(|e| e.to_string())?;
     wait_portal_reply(&mut responses, &req2, Duration::from_secs(20)).await?;
 
@@ -644,7 +644,7 @@ async fn open_combined_session(
             &(&session_path, src_opts),
         )
         .await
-        .map_err(|e| format!("ScreenCast SelectSources başarısız: {e}"))?;
+        .map_err(|e| format!("ScreenCast SelectSources failed: {e}"))?;
     let req3: OwnedObjectPath = reply.body().deserialize().map_err(|e| e.to_string())?;
     wait_portal_reply(&mut responses, &req3, Duration::from_secs(20)).await?;
 
@@ -661,7 +661,7 @@ async fn open_combined_session(
             &(&session_path, "", start_opts),
         )
         .await
-        .map_err(|e| format!("RemoteDesktop Start başarısız: {e}"))?;
+        .map_err(|e| format!("RemoteDesktop Start failed: {e}"))?;
     let req4: OwnedObjectPath = reply.body().deserialize().map_err(|e| e.to_string())?;
     let mut started = wait_portal_reply(&mut responses, &req4, Duration::from_secs(120)).await?;
 
@@ -683,11 +683,11 @@ async fn open_combined_session(
             &(&session_path, empty_props),
         )
         .await
-        .map_err(|e| format!("OpenPipeWireRemote başarısız: {e}"))?;
+        .map_err(|e| format!("OpenPipeWireRemote failed: {e}"))?;
     let remote_fd: OwnedFd = reply
         .body()
         .deserialize()
-        .map_err(|e| format!("PipeWire FD alınamadı: {e}"))?;
+        .map_err(|e| format!("Could not get the PipeWire descriptor: {e}"))?;
     let std_fd: std::os::fd::OwnedFd = remote_fd.into();
 
     // 6. Launch GStreamer PipeWire -> self-framing PNG stream.
@@ -719,12 +719,12 @@ async fn open_combined_session(
         .stderr(Stdio::null())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| format!("gst-launch-1.0 başlatılamadı: {e}"))?;
+        .map_err(|e| format!("Could not start gst-launch-1.0: {e}"))?;
 
     let mut stdout = gst_child
         .stdout
         .take()
-        .ok_or_else(|| "GStreamer stdout açılamadı.".to_owned())?;
+        .ok_or("Could not open the output of GStreamer.")?;
     let stop = Arc::new(AtomicBool::new(false));
     let stop_reader = stop.clone();
     let latest_writer = latest.clone();
@@ -776,13 +776,13 @@ async fn open_combined_session(
 }
 
 fn parse_stream_info(val: Option<OwnedValue>) -> Result<StreamInfo, String> {
-    let streams_val = val.ok_or_else(|| "Ekran akışı (streams) dönmedi.".to_owned())?;
+    let streams_val = val.ok_or("No screen stream came back.")?;
     let mut streams: Vec<(u32, HashMap<String, OwnedValue>)> = streams_val
         .try_into()
-        .map_err(|_| "Ekran akışı biçimi okunamadı.".to_owned())?;
+        .map_err(|_| "Could not read the format of the screen stream.")?;
     let (node_id, mut props) = streams
         .pop()
-        .ok_or_else(|| "Paylaşılan monitör bulunamadı.".to_owned())?;
+        .ok_or("The shared monitor was not found.")?;
 
     let serial = props
         .remove("pipewire-serial")
@@ -817,7 +817,7 @@ async fn read_png_frame(input: &mut (impl AsyncRead + Unpin)) -> Result<RawPngFr
         .await
         .map_err(|e| e.to_string())?;
     if bytes != b"\x89PNG\r\n\x1a\n" {
-        return Err("Geçersiz PNG başlığı.".into());
+        return Err("Invalid PNG header.".into());
     }
     let (mut width, mut height) = (0u32, 0u32);
     loop {
@@ -832,7 +832,7 @@ async fn read_png_frame(input: &mut (impl AsyncRead + Unpin)) -> Result<RawPngFr
             .checked_add(length)
             .and_then(|n| n.checked_add(12))
             .filter(|n| *n <= FRAME_LIMIT)
-            .ok_or_else(|| "PNG çerçeve boyutu sınırı aşıldı.".to_owned())?;
+            .ok_or("The PNG frame is too large.")?;
         let tag = &chunk[4..];
         bytes.extend_from_slice(&chunk);
         let start = bytes.len();
@@ -884,7 +884,7 @@ fn fallback_capture_png() -> Result<Vec<u8>, String> {
     };
     if !ok {
         let _ = std::fs::remove_file(&path);
-        return Err("Ekran görüntüsü alınamadı (Ayarlar › İzinler'den ekran iznini verin).".into());
+        return Err("Could not take a picture of the screen (allow it in Settings › Permissions).".into());
     }
     let data = std::fs::read(&path).map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&path);
@@ -896,7 +896,7 @@ pub fn encode_jpeg_frame(
     logical: (i32, i32, u32, u32),
 ) -> Result<CapturedFrame, String> {
     let img = image::load_from_memory_with_format(png_bytes, ImageFormat::Png)
-        .map_err(|e| format!("PNG çözümlenemedi: {e}"))?;
+        .map_err(|e| format!("Could not decode the PNG: {e}"))?;
     encode_rgb(img, logical)
 }
 
@@ -920,7 +920,7 @@ pub fn encode_rgb(img: DynamicImage, logical: (i32, i32, u32, u32)) -> Result<Ca
     let mut out = Cursor::new(Vec::new());
     let mut enc = JpegEncoder::new_with_quality(&mut out, 82);
     enc.encode_image(&rgb)
-        .map_err(|e| format!("JPEG kodlanamadı: {e}"))?;
+        .map_err(|e| format!("Could not encode the JPEG: {e}"))?;
     let jpeg_b64 = base64::engine::general_purpose::STANDARD.encode(out.into_inner());
     Ok(CapturedFrame {
         jpeg_b64,

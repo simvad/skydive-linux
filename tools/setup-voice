@@ -8,12 +8,12 @@ usage() {
   cat <<'EOF'
 Usage: ./tools/setup-voice [OPTIONS]
 
-Build whisper.cpp static libraries into build/whisper/ and download the
-ggml-large-v3-turbo-q5_0.bin speech model into .runtime/.
+Build the whisper.cpp static libraries into build/whisper/ and download the
+speech model named in speech-model.sha256 into .runtime/.
 
 Options:
-  --libs-only  Only build whisper.cpp static libraries (skip 550 MB model download)
-  --force      Rebuild whisper.cpp even if static libraries already exist
+  --libs-only  Only build the libraries (skip the 82 MB model)
+  --force      Build the libraries even if they are there already
   -h, --help   Show this help message and exit
 EOF
 }
@@ -33,54 +33,30 @@ while [ $# -gt 0 ]; do
 done
 
 cd "$(dirname "$0")/.."
-mkdir -p build/whisper
-if [ "$libs_only" -eq 0 ]; then
-  mkdir -p .runtime
-fi
-
-need_libs=0
-if [ "$force" -eq 1 ]; then
-  need_libs=1
-else
-  for lib in libwhisper.a libggml.a libggml-cpu.a libggml-vulkan.a libggml-base.a; do
-    if [ ! -f "build/whisper/$lib" ]; then
-      need_libs=1
-      break
-    fi
-  done
-fi
-
-model=ggml-large-v3-turbo-q5_0.bin
-sha=394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2
-
-need_model=0
-if [ "$libs_only" -eq 0 ]; then
-  if ! echo "$sha  .runtime/$model" | sha256sum -c --status 2>/dev/null; then
-    need_model=1
-  fi
-fi
-
-if [ "$need_model" -eq 0 ] && [ "$need_libs" -eq 0 ]; then
-  echo "whisper.cpp static libraries already exist in build/whisper/ (use --force to rebuild)."
-  exit 0
-fi
-
+mkdir -p build/whisper .runtime
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-if [ "$need_model" -eq 1 ]; then
+read -r sha model < speech-model.sha256
+if [ "$libs_only" -eq 0 ] && ! echo "$sha  .runtime/$model" | sha256sum -c --status 2>/dev/null; then
   curl --proto '=https' --proto-redir '=https' -fL --retry 3 "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/$model" -o "$tmp/model"
   echo "$sha  $tmp/model" | sha256sum -c -
   install -m644 "$tmp/model" ".runtime/$model"
 fi
 
-if [ "$need_libs" -eq 1 ]; then
-  git clone --branch v1.8.2 --depth 1 https://github.com/ggml-org/whisper.cpp.git "$tmp/src"
-  test "$(git -C "$tmp/src" rev-parse HEAD)" = 4979e04f5dcaccb36057e059bbaed8a2f5288315
-  map="-ffile-prefix-map=$tmp/src=whisper.cpp -ffile-prefix-map=$tmp/b=build"
-  cmake -S "$tmp/src" -B "$tmp/b" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_VULKAN=ON -DWHISPER_BUILD_TESTS=OFF -DCMAKE_C_FLAGS="$map" -DCMAKE_CXX_FLAGS="$map"
-  cmake --build "$tmp/b" --target whisper -j "${JOBS:-3}"
-  cp "$tmp/b/src/libwhisper.a" "$tmp/b"/ggml/src/libggml*.a "$tmp/b/ggml/src/ggml-vulkan/libggml-vulkan.a" build/whisper/
-else
-  echo "whisper.cpp static libraries already exist in build/whisper/ (use --force to rebuild)."
+for lib in libwhisper.a libggml.a libggml-cpu.a libggml-base.a; do
+  [ -f "build/whisper/$lib" ] || force=1
+done
+if [ "$force" -eq 0 ]; then
+  echo "The whisper.cpp libraries are in build/whisper/ already (--force builds them again)."
+  exit 0
 fi
+
+git clone --branch v1.8.2 --depth 1 https://github.com/ggml-org/whisper.cpp.git "$tmp/src"
+test "$(git -C "$tmp/src" rev-parse HEAD)" = 4979e04f5dcaccb36057e059bbaed8a2f5288315
+map="-ffile-prefix-map=$tmp/src=whisper.cpp -ffile-prefix-map=$tmp/b=build"
+# For the processor only: the model is small, and many graphics cards are slower than it or do it wrong.
+cmake -S "$tmp/src" -B "$tmp/b" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DCMAKE_C_FLAGS="$map" -DCMAKE_CXX_FLAGS="$map"
+cmake --build "$tmp/b" --target whisper -j "${JOBS:-3}"
+rm -f build/whisper/*.a
+cp "$tmp/b/src/libwhisper.a" "$tmp/b"/ggml/src/libggml*.a build/whisper/

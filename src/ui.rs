@@ -204,15 +204,14 @@ fn look_of(cfg: &Config) -> tray::Look {
         "ALT" => "Alt".to_owned(),
         "SHIFT" => "Shift".to_owned(),
         "META" => "Meta".to_owned(),
-        "SPACE" => if cfg.language.eq_ignore_ascii_case("en") { "Space" } else { "Boşluk" }.to_owned(),
+        "SPACE" => "Space".to_owned(),
         _ => k.to_uppercase(),
     };
-    tray::Look { is_turkish: !cfg.language.eq_ignore_ascii_case("en"), shortcut: cfg.global_shortcut.split('+').map(key).collect::<Vec<_>>().join("+") }
+    tray::Look { shortcut: cfg.global_shortcut.split('+').map(key).collect::<Vec<_>>().join("+") }
 }
 
 fn speech_of(cfg: &Config) -> Speech {
-    let language = if cfg.speech_language.is_empty() { &cfg.language } else { &cfg.speech_language };
-    Speech { language: language.clone(), words: cfg.expected_words(), kept: cfg.keep_voice || cfg.wake }
+    Speech { words: cfg.expected_words(), kept: cfg.keep_voice || cfg.wake }
 }
 
 fn hears() -> bool {
@@ -419,8 +418,7 @@ pub fn open(gtk_app: &gtk::Application, kind: Kind) {
         let run = app.runs.next();
         app.begin(run);
         let screen = shell::monitor_at(None).map(|m| shell::frame_of(&m)).unwrap_or_default();
-        let is_turkish = !app.model.borrow().cfg.language.eq_ignore_ascii_case("en");
-        agent::spawn_demo(told_sender, run, screen, is_turkish);
+        agent::spawn_demo(told_sender, run, screen);
         // In between the person takes the keyboard, and it waits.
         glib::timeout_add_local_once(Duration::from_millis(1900), move || app.did(Deed::Key));
     } else {
@@ -429,10 +427,6 @@ pub fn open(gtk_app: &gtk::Application, kind: Kind) {
 }
 
 impl App {
-    fn say(&self, turkish: &str, english: &str) -> String {
-        if self.model.borrow().cfg.language.eq_ignore_ascii_case("en") { english } else { turkish }.to_owned()
-    }
-
     /// One timer of each kind: a new one takes the place of the last.
     fn after(self: &Rc<Self>, name: &'static str, ms: u64, work: impl FnOnce(&Rc<App>) + 'static) {
         self.cancel(name);
@@ -525,7 +519,6 @@ impl App {
             json!({
                 "dark": match m.cfg.theme.as_str() { "light" => false, "dark" => true, _ => m.dark },
                 "blurred": self.blur.is_some(),
-                "turkish": !m.cfg.language.eq_ignore_ascii_case("en"),
                 "bar": m.bar, "status": m.status, "listening": m.listening,
                 "pill": m.pill.is_some(), "state": state, "title": title, "detail": detail,
                 "running": m.running, "left": m.left, "away": self.overlay.is_out(),
@@ -538,7 +531,7 @@ impl App {
             Some((State::Acting, title, _)) => (Look::Working, title.clone()),
             Some((State::Paused, title, _)) => (Look::Paused, title.clone()),
             // Why is said under the cloud.
-            Some((State::Failed, ..)) => (Look::Failed, self.say("Olmadı", "It did not work")),
+            Some((State::Failed, ..)) => (Look::Failed, "It did not work".to_owned()),
             Some((State::Done, ..)) => (Look::Done, String::new()),
             _ if has_answered => (Look::Done, String::new()),
             _ => (Look::Plain, String::new()),
@@ -660,7 +653,7 @@ impl App {
                 m.answer = None;
             }
         }
-        let status = self.say("Hazır. Konuşun veya yazın.", "Ready. Speak or type.");
+        let status = "Ready. Speak or type.".to_owned();
         self.model.borrow_mut().status = status;
         // It has to take the keyboard to open; from then on, a click elsewhere takes it away.
         shell::set_keyboard(&self.window, Keyboard::Exclusive);
@@ -701,7 +694,7 @@ impl App {
     /// Whatever is asked first after a call is for it. Later, others may be speaking.
     fn listen(self: &Rc<Self>, hint: &str) {
         if !self.model.borrow().bar {
-            let title = self.say("Dinliyorum", "Listening");
+            let title = "Listening".to_owned();
             self.pill(State::Listening, title, hint.to_owned());
         }
         let ear = if self.model.borrow().asked { Ear::Next } else { Ear::Request };
@@ -768,7 +761,7 @@ impl App {
         if matches!(ear, Ear::Request | Ear::Test) {
             self.tts.stop();
         }
-        let status = self.say("Dinliyorum. Konuşun veya yazın.", "Listening. Speak or type.");
+        let status = "Listening. Speak or type.".to_owned();
         let heard = {
             let mut m = self.model.borrow_mut();
             m.voice += 1;
@@ -863,7 +856,7 @@ impl App {
                     Ear::Request | Ear::Next => {
                         if bar && !answers {
                             self.model.borrow_mut().bar = false;
-                            let title = self.say("Dinliyorum", "Listening");
+                            let title = "Listening".to_owned();
                             self.pill(State::Listening, title, String::new());
                             self.leave_bar();
                         }
@@ -892,7 +885,7 @@ impl App {
                     Ear::Next | Ear::Request => self.listen_on_or_close(""),
                     Ear::Test => {
                         self.model.borrow_mut().listening = false;
-                        let nothing = self.say("Bir şey duymadım. Sistemde hangi mikrofonun seçili olduğuna ve sesine bakın.", "I heard nothing. Check which microphone the system uses, and its volume.");
+                        let nothing = "I heard nothing. Check which microphone the system uses, and its volume.".to_owned();
                         self.notice("microphone", false, &nothing);
                         self.rest();
                     }
@@ -906,7 +899,7 @@ impl App {
                         self.listen_on(ear);
                     }
                     Ear::Request => {
-                        let text = self.say("Yazıya dökülüyor…", "Writing it down…");
+                        let text = "Writing it down…".to_owned();
                         self.model.borrow_mut().listening = false;
                         if self.model.borrow().bar {
                             self.model.borrow_mut().status = text;
@@ -985,7 +978,7 @@ impl App {
         let rest = after_name.clone().unwrap_or_else(|| text.clone());
         match ear {
             Ear::Test => {
-                let (good, words) = if text.is_empty() { (false, self.say("Ses geldi ama konuşma anlaşılmadı.", "There was sound, but no words.")) } else { (true, format!("{} “{text}”", self.say("Duydum:", "I heard:"))) };
+                let (good, words) = if text.is_empty() { (false, "There was sound, but no words.".to_owned()) } else { (true, format!("I heard: “{text}”")) };
                 self.notice("microphone", good, &words);
                 self.rest();
             }
@@ -1034,10 +1027,10 @@ impl App {
                     let by = if after_name.is_some() { By::Voice } else { By::Next };
                     self.submit(rest, by);
                 } else {
-                    let hint = self.say("Ses çalarken önce “Skydive” deyin", "While sound is playing, say “Skydive” first");
+                    let hint = "While sound is playing, say “Skydive” first".to_owned();
                     if keeps_listening {
                         if !self.model.borrow().bar {
-                            let title = self.say("Dinliyorum", "Listening");
+                            let title = "Listening".to_owned();
                             self.pill(State::Listening, title, hint);
                         }
                     } else {
@@ -1064,7 +1057,7 @@ impl App {
                     }
                     (Waiting::Approval, Some(Said::No)) => self.approve(false),
                     (_, Some(Said::Stop | Said::No)) => {
-                        let by = self.say("Sesle durdurdunuz", "You said stop");
+                        let by = "You said stop".to_owned();
                         self.interrupt(&by);
                     }
                     // Another thing said while it works changes what it does.
@@ -1164,7 +1157,7 @@ impl App {
         if let Some(shortcuts) = self.shortcuts.as_ref().filter(|_| !person::is_seen()) {
             shortcuts.take_escape(true);
         }
-        let title = self.say("Düşünüyorum", "Thinking");
+        let title = "Thinking".to_owned();
         self.pill(State::Thinking, title, String::new());
     }
 
@@ -1203,7 +1196,7 @@ impl App {
         }
         self.cancel("resume");
         (self.model.borrow_mut().answer, self.model.borrow_mut().paused) = (None, false);
-        let title = self.say("Durduruldu", "Interrupted");
+        let title = "Interrupted".to_owned();
         self.pill(State::Interrupted, title, by.to_owned());
         self.hide_pill_after(3000);
         self.listen_for_next(1600);
@@ -1242,11 +1235,11 @@ impl App {
                 if !self.overlay.is_guiding() {
                     self.overlay.rest();
                 }
-                let title = self.say("Düşünüyorum", "Thinking");
+                let title = "Thinking".to_owned();
                 self.pill(State::Thinking, title, String::new());
             }
             AgentEvent::Doing { title, dry } => {
-                let detail = if dry { self.say("Önizleme: hiçbir şey yapılmıyor", "Preview: nothing is done") } else { String::new() };
+                let detail = if dry { "Preview: nothing is done".to_owned() } else { String::new() };
                 self.pill(State::Acting, title, detail);
             }
             AgentEvent::Mark(mark) => {
@@ -1263,10 +1256,10 @@ impl App {
                 }
                 let hint = match by_voice {
                     _ if !self.model.borrow().open || self.model.borrow().muted || !hears() => String::new(),
-                    ByVoice::Yes => self.say(" “Onayla” veya “iptal” diyebilirsiniz.", " You can say “confirm” or “cancel”."),
-                    ByVoice::WithName => self.say(" “Skydive, onayla” veya “iptal” diyebilirsiniz.", " You can say “Skydive, confirm” or “cancel”."),
-                    ByVoice::ToSend => self.say(" “Skydive, gönder” veya “iptal” diyebilirsiniz.", " You can say “Skydive, send it” or “cancel”."),
-                    ByVoice::No => self.say(" Onay için tıklayın.", " Click to confirm."),
+                    ByVoice::Yes => " You can say “confirm” or “cancel”.".to_owned(),
+                    ByVoice::WithName => " You can say “Skydive, confirm” or “cancel”.".to_owned(),
+                    ByVoice::ToSend => " You can say “Skydive, send it” or “cancel”.".to_owned(),
+                    ByVoice::No => " Click to confirm.".to_owned(),
                 };
                 let end = if hint.is_empty() || reason.ends_with('.') { "" } else { "." };
                 let reason = format!("{reason}{end}{hint}");
@@ -1283,7 +1276,7 @@ impl App {
                 }
                 self.speak(&question);
                 self.open_bar();
-                let status = self.say("Yanıtınızı yazın veya söyleyin.", "Type or say your answer.");
+                let status = "Type or say your answer.".to_owned();
                 self.model.borrow_mut().status = status;
                 self.draw();
                 let listens = { let m = self.model.borrow(); m.open && !m.muted };
@@ -1383,7 +1376,7 @@ impl App {
     fn speak(&self, text: &str) {
         let m = self.model.borrow();
         if m.cfg.voice_reply {
-            self.tts.speak(text, &m.cfg.language);
+            self.tts.speak(text);
         }
     }
 
@@ -1426,7 +1419,7 @@ impl App {
         self.model.borrow_mut().waiting = Waiting::Nothing;
         self.cancel("approval");
         let _ = self.words.send(Word::Approve(yes));
-        let title = self.say("Düşünüyorum", "Thinking");
+        let title = "Thinking".to_owned();
         self.pill(State::Thinking, title, String::new());
     }
 
@@ -1468,15 +1461,15 @@ impl App {
             cloud::tell(cloud::Told::Busy { ms: GIVES_WAY.as_millis() as u64 });
         }
         if !std::mem::replace(&mut self.model.borrow_mut().paused, true) {
-            let title = self.say("Duraklatıldı", "Paused");
-            let detail = self.say("Siz bırakınca sürer. Durdurmak için iki kez Esc.", "Goes on when you let go. Esc twice to stop.");
+            let title = "Paused".to_owned();
+            let detail = "Goes on when you let go. Esc twice to stop.".to_owned();
             self.pill(State::Paused, title, detail);
         }
         self.after("resume", GIVES_WAY.as_millis() as u64, |app| {
             app.model.borrow_mut().paused = false;
             let is_paused = matches!(app.model.borrow().pill, Some((State::Paused, ..)));
             if app.model.borrow().running && is_paused {
-                let title = app.say("Çalışıyorum", "Working");
+                let title = "Working".to_owned();
                 app.pill(State::Thinking, title, String::new());
             }
         });
@@ -1489,7 +1482,7 @@ impl App {
                 eprintln!("{why}");
                 self.refused_shortcut.replace(Some(why.clone()));
                 self.draw_settings();
-                let title = self.say("Kısayol", "Shortcut");
+                let title = "Shortcut".to_owned();
                 self.pill(State::Failed, title, why);
                 self.hide_pill_after(8000);
             }
@@ -1578,7 +1571,7 @@ impl App {
             "typed" if !self.model.borrow().muted => {
                 self.model.borrow_mut().muted = true;
                 self.end_voice();
-                self.model.borrow_mut().status = self.say("Hazır. Konuşun veya yazın.", "Ready. Speak or type.");
+                self.model.borrow_mut().status = "Ready. Speak or type.".to_owned();
                 self.draw();
             }
             "speak" => {
@@ -1594,7 +1587,7 @@ impl App {
                     self.renew();
                     self.listen("");
                 } else {
-                    self.model.borrow_mut().status = self.say("Mikrofon için konuşma modeli ve parec gerekir.", "The microphone needs the speech model and parec.");
+                    self.model.borrow_mut().status = "The microphone needs the speech model and parec.".to_owned();
                     self.draw();
                 }
             }
@@ -1720,7 +1713,7 @@ impl App {
         }
         self.load_models();
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
-        window.set_title(&self.say("Skydive Linux Ayarları", "Skydive Linux Settings"));
+        window.set_title("Skydive Linux Settings");
         // The page has its own title; with one of ours, though empty, the system adds none, and the edges still resize it.
         let title = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         title.set_size_request(0, 0);
@@ -1774,7 +1767,6 @@ impl App {
         let providers: Vec<_> = Provider::all().iter().map(|p| json!({"id": p.id(), "label": p.label(), "needsKey": p.env_key_name().is_some(), "isPlan": p.is_plan()})).collect();
         let state = json!({
             "dark": match c.theme.as_str() { "light" => false, "dark" => true, _ => m.dark },
-            "turkish": !c.language.eq_ignore_ascii_case("en"),
             "providers": providers, "presets": presets,
             "provider": c.provider.id(), "model": c.wire_model(), "api_base": c.api_base, "default_base": Config { api_base: String::new(), ..c.clone() }.effective_api_base(),
             "has_key": c.resolve_api_key().is_some(),
@@ -1784,16 +1776,16 @@ impl App {
             "asks": Ask::ALL.map(|a| json!({"id": a, "on": c.asks_before.contains(&a)})), "every_step": c.safety == SafetyMode::AskEveryStep,
             "decision_base": c.decision_base, "decision_model": c.decision_model,
             "asks_changed": c.asks_before.len() != Ask::DEFAULT.len() || Ask::DEFAULT.iter().any(|a| !c.asks_before.contains(a)),
-            "opens_typing": c.opens_typing, "pace": c.pace, "instructions": c.instructions, "paste": c.paste, "speech_language": c.speech_language, "follow_up": c.follow_up, "follow_up_seconds": c.follow_up_seconds,
+            "opens_typing": c.opens_typing, "pace": c.pace, "instructions": c.instructions, "paste": c.paste, "follow_up": c.follow_up, "follow_up_seconds": c.follow_up_seconds,
             "lower_sound": c.lower_sound, "keep_voice": c.keep_voice, "words": c.words, "wake": c.wake, "wake_names": c.wake_names,
             "voice_size": std::fs::metadata(voice::path()).map_or(0, |f| f.len() / 1_000_000), "computer": computer(),
             "default_shortcut": Config::default().global_shortcut, "tests_microphone": m.ear == Ear::Test && !m.stop_voice.load(Ordering::Relaxed),
             "mode": c.mode, "voice_input": c.voice_input, "hears": c.model_supports_audio(),
-            "voice_reply": c.voice_reply, "language": c.language, "max_steps": c.max_steps,
+            "voice_reply": c.voice_reply, "max_steps": c.max_steps,
             "shortcut": c.global_shortcut, "refused": *self.refused_shortcut.borrow(),
             "theme": c.theme, "show_marks": c.show_marks,
-            "way": self.desktop.name(), "connected": self.desktop.is_connected(), "sees_person": person::is_seen(),
-            "has_voice": voice::path().is_file(), "has_microphone": glib::find_program_in_path("parec").is_some(),
+            "way": self.desktop.name(), "connected": self.desktop.is_connected(), "sees_person": person::is_seen(), "accessible": crate::access::is_reachable(),
+            "voice_model": voice::model(), "has_voice": voice::path().is_file(), "has_microphone": glib::find_program_in_path("parec").is_some(),
             "autostart": autostart().is_some_and(|f| f.exists()), "version": env!("CARGO_PKG_VERSION"),
             "myself": std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default(),
         });
@@ -1840,7 +1832,7 @@ impl App {
             }
             "forget" => {
                 let _ = self.commands.send(AgentCommand::ClearHistory);
-                let done = self.say("Konuşma geçmişi silindi.", "The conversation was forgotten.");
+                let done = "The conversation was forgotten.".to_owned();
                 return self.notice("forget", true, &done);
             }
             "quit" => return self.quit(),
@@ -1851,7 +1843,7 @@ impl App {
                 if self.model.borrow().running || !hears() {
                     return;
                 }
-                let speak = self.say("Bir şey söyleyin…", "Say something…");
+                let speak = "Say something…".to_owned();
                 self.notice("microphone", true, &speak);
                 self.open_ear(Ear::Test);
                 return self.draw_settings();
@@ -1873,14 +1865,14 @@ impl App {
             _ => {}
         }
         if kind == "decision_base" && !crate::decide::is_fine(&text) {
-            return self.notice("decision", false, &self.say("Bu adres olmaz. https:// kullanın; http:// yalnız bu bilgisayar için.", "Address not accepted. Use https://. http:// only works for this computer."));
+            return self.notice("decision", false, "Address not accepted. Use https://. http:// only works for this computer.");
         }
         if kind == "test_decision" {
             let cfg = self.model.borrow().cfg.clone();
-            self.notice("decision", true, &self.say("Deneniyor…", "Testing…"));
+            self.notice("decision", true, "Testing…");
             return self.later(crate::decide::check(cfg), |app, done| match done {
-                Ok(ms) => app.notice("decision", true, &app.say(&format!("Çalışıyor, {ms} ms."), &format!("It works, {ms} ms."))),
-                Err(e) => app.notice("decision", false, &app.say(&format!("Olmadı: {e}."), &format!("It did not work: {e}."))),
+                Ok(ms) => app.notice("decision", true, &format!("It works, {ms} ms.")),
+                Err(e) => app.notice("decision", false, &format!("It did not work: {e}.")),
             });
         }
         if matches!(kind, "provider" | "model" | "api_base" | "agent_command") {
@@ -1934,7 +1926,6 @@ impl App {
                 "pace" => c.pace = serde_json::from_value(message["value"].clone()).unwrap_or(Pace::Balanced),
                 "instructions" => c.instructions = text.chars().take(4000).collect(),
                 "paste" => c.paste = text == "paste",
-                "speech_language" => c.speech_language = text.clone(),
                 "follow_up" => c.follow_up = on,
                 "follow_up_seconds" => c.follow_up_seconds = text.parse().unwrap_or(0).min(3600),
                 "lower_sound" => c.lower_sound = on,
@@ -1948,7 +1939,6 @@ impl App {
                 "show_marks" => c.show_marks = on,
                 "theme" => c.theme = text.clone(),
                 "max_steps" => c.max_steps = message["value"].as_u64().unwrap_or(25).clamp(1, 100) as usize,
-                "language" => c.language = text.clone(),
                 "shortcut" if crate::desktop::shortcuts::qt_key(&text).is_some() => {
                     c.global_shortcut = text.clone();
                     self.refused_shortcut.replace(None);
@@ -2023,7 +2013,7 @@ impl App {
         if let Some(before) = self.signing.replace(Some(attempt.abort_handle())) {
             before.abort();
         }
-        let waiting = self.say("Tarayıcıda onaylamanız bekleniyor…", "Waiting for you to agree in the browser…");
+        let waiting = "Waiting for you to agree in the browser…".to_owned();
         self.notice("key", true, &waiting);
         self.draw_settings();
         self.later(attempt, |app, ended| {
@@ -2035,7 +2025,7 @@ impl App {
                     // Signing in to it is choosing it.
                     app.edit(|c| c.provider = Provider::ChatGpt);
                     let _ = app.keep_draft();
-                    let text = app.say("İstekler artık ChatGPT planınızdan harcanır.", "Requests now use your ChatGPT plan.");
+                    let text = "Requests now use your ChatGPT plan.".to_owned();
                     app.notice("key", true, &text);
                     app.load_models();
                 }
@@ -2051,8 +2041,8 @@ impl App {
     fn sign_out(self: &Rc<Self>) {
         self.later(chatgpt_plan(|plan| async move { plan.sign_out().await }), |app, out| {
             match out {
-                Ok(true) => app.notice("key", true, &app.say("Çıkış yapıldı.", "Signed out.")),
-                Ok(false) => app.notice("key", false, &app.say("Çıkış yapıldı ama OpenAI onaylamadı. ChatGPT ayarlarından da kaldırabilirsiniz.", "Signed out here, but OpenAI did not confirm it. You can also remove it in the ChatGPT settings.")),
+                Ok(true) => app.notice("key", true, "Signed out."),
+                Ok(false) => app.notice("key", false, "Signed out here, but OpenAI did not confirm it. You can also remove it in the ChatGPT settings."),
                 Err(e) => app.notice("key", false, &e),
             }
             app.draw_settings();
@@ -2065,13 +2055,13 @@ impl App {
         let provider = shown.provider;
         let is_near = ["http://localhost", "http://127.0.0.1", "http://[::1]"].iter().any(|h| shown.api_base.starts_with(h));
         let refusal = if shown.model.trim().is_empty() && !provider.is_program() {
-            self.say("Kaydetmeden önce modeli seçin veya yazın.", "Choose or enter the model before saving.")
+            "Choose or enter the model before saving.".to_owned()
         } else if !(shown.api_base.is_empty() || shown.api_base.starts_with("https://") || is_near) || shown.api_base.contains(' ') {
-            self.say("Bu adres olmaz. Boşluksuz https:// kullanın; http:// yalnız bu bilgisayar için.", "Address not accepted. Use https://, without spaces. http:// only works for this computer.")
+            "Address not accepted. Use https://, without spaces. http:// only works for this computer.".to_owned()
         } else if provider == Provider::OtherAgent && shown.agent_command.trim().is_empty() {
-            self.say("Programın komutunu yazın.", "Enter the command of the program.")
+            "Enter the command of the program.".to_owned()
         } else if key.is_empty() && provider.env_key_name().is_some() && provider != Provider::Custom && shown.resolve_api_key().is_none() {
-            self.say("Önce anahtarı yapıştırın.", "Paste the key first.")
+            "Paste the key first.".to_owned()
         } else {
             String::new()
         };
@@ -2123,7 +2113,7 @@ impl App {
 
     fn test(self: &Rc<Self>) {
         let cfg = self.model.borrow().cfg.clone();
-        let trying = self.say("Deneniyor…", "Trying…");
+        let trying = "Trying…".to_owned();
         self.notice("key", true, &trying);
         let ask = async move {
             if cfg.provider.is_program() {
@@ -2135,7 +2125,7 @@ impl App {
         };
         self.later(ask, |app, answer| match answer {
             Ok(model) => {
-                let text = app.say("çalışıyor. Hazırsınız.", "works. You are ready.");
+                let text = "works. You are ready.".to_owned();
                 app.notice("key", true, &format!("{model} {text}"));
                 app.draw_settings();
             }
@@ -2181,7 +2171,7 @@ fn autostart() -> Option<std::path::PathBuf> {
 }
 
 fn set_autostart(on: bool) -> Result<(), String> {
-    let file = autostart().ok_or("HOME yok.")?;
+    let file = autostart().ok_or("HOME is not set.")?;
     if !on {
         return match std::fs::remove_file(file) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),

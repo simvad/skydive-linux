@@ -144,7 +144,7 @@ impl LlmClient {
             return crate::chatgpt::Plan::new(self.http.clone()).chat(cfg, messages, tools).await.inspect_err(|e| log_last_error(e));
         }
         if cfg.provider.is_program() {
-            return Err("Bu sağlayıcı kendi programıyla çalışır.".into());
+            return Err("This provider works through its own program.".into());
         }
         if cfg.provider == Provider::Anthropic {
             return self.chat_anthropic(cfg, messages, tools).await;
@@ -168,7 +168,7 @@ impl LlmClient {
         } else if cfg.provider != Provider::Ollama && cfg.provider != Provider::Custom {
             let env_name = cfg.provider.env_key_name().unwrap_or("API_KEY");
             return Err(format!(
-                "{} için {} ortam değişkeni veya Ayarlar'da anahtar gerekli.",
+                "{} needs the environment variable {} or a key in Settings.",
                 cfg.provider.label(),
                 env_name
             ));
@@ -179,18 +179,18 @@ impl LlmClient {
         }
 
         let res = req.send().await.map_err(|e| {
-            redact::scrub(&format!("{} bağlantısı kurulamadı: {e}", cfg.provider.label()))
+            redact::scrub(&format!("Could not connect to {}: {e}", cfg.provider.label()))
         })?;
         let status = res.status();
         let raw_text = res
             .text()
             .await
-            .map_err(|e| redact::scrub(&format!("Yanıt okunamadı: {e}")))?;
+            .map_err(|e| redact::scrub(&format!("Could not read the answer: {e}")))?;
         if !status.is_success() {
             return Err(friendly_http_error(status.as_u16(), &raw_text));
         }
         let body: Value =
-            serde_json::from_str(&raw_text).map_err(|_| "Model yanıtı JSON olarak çözülemedi.")?;
+            serde_json::from_str(&raw_text).map_err(|_| "The answer of the model is not JSON.")?;
         parse_openai_response(&body)
     }
 
@@ -201,7 +201,7 @@ impl LlmClient {
         tools: &[ToolDef],
     ) -> Result<LlmResponse, String> {
         let key = cfg.resolve_api_key().ok_or_else(|| {
-            "Anthropic için ANTHROPIC_API_KEY veya Ayarlar'da API anahtarı gerekli.".to_owned()
+            "Anthropic needs ANTHROPIC_API_KEY or an API key in Settings.".to_owned()
         })?;
         let base = cfg.effective_api_base();
         let url = format!("{base}/v1/messages");
@@ -214,17 +214,17 @@ impl LlmClient {
             .json(&payload)
             .send()
             .await
-            .map_err(|e| redact::scrub(&format!("Anthropic bağlantısı kurulamadı: {e}")))?;
+            .map_err(|e| redact::scrub(&format!("Could not connect to Anthropic: {e}")))?;
         let status = res.status();
         let raw_text = res
             .text()
             .await
-            .map_err(|e| redact::scrub(&format!("Yanıt okunamadı: {e}")))?;
+            .map_err(|e| redact::scrub(&format!("Could not read the answer: {e}")))?;
         if !status.is_success() {
             return Err(friendly_http_error(status.as_u16(), &raw_text));
         }
         let body: Value =
-            serde_json::from_str(&raw_text).map_err(|_| "Anthropic yanıtı çözülemedi.")?;
+            serde_json::from_str(&raw_text).map_err(|_| "Could not read the answer of Anthropic.")?;
         parse_anthropic_response(&body)
     }
 }
@@ -251,11 +251,11 @@ fn friendly_http_error(code: u16, body: &str) -> String {
         })
         .unwrap_or_default();
     let msg = match code {
-        401 | 403 => "API erişimi reddedildi. Anahtarı ve model izinlerini kontrol edin.".into(),
+        401 | 403 => "The API refused access. Check the key and what it may use.".into(),
         402 => "API bakiyesi yetersiz.".into(),
-        404 => format!("Model bulunamadı ({snippet}). Ayarlar'dan başka bir model seçin."),
-        429 => "İstek sınırına ulaşıldı. Biraz sonra tekrar deneyin.".into(),
-        _ => format!("Model hatası (HTTP {code}): {snippet}"),
+        404 => format!("Model not found ({snippet}). Choose another one in Settings."),
+        429 => "The request limit is reached. Try again in a while.".into(),
+        _ => format!("Model error (HTTP {code}): {snippet}"),
     };
     let clean = redact::scrub(&msg);
     log_last_error(&clean);
@@ -323,7 +323,7 @@ pub fn build_openai_payload(cfg: &Config, messages: &[Message], tools: &[ToolDef
                     })
                     .collect();
                 if !images.is_empty() {
-                    let mut content = vec![json!({"type": "text", "text": "[Güncel ekran görüntüsü]"})];
+                    let mut content = vec![json!({"type": "text", "text": "[The screen now]"})];
                     content.extend(images);
                     wire_msgs.push(json!({"role": "user", "content": content}));
                 }
@@ -389,7 +389,7 @@ fn encode_openai_parts(parts: &[ContentPart]) -> Value {
 pub fn parse_openai_response(body: &Value) -> Result<LlmResponse, String> {
     let message = &body["choices"][0]["message"];
     if message.is_null() {
-        return Err("Model boş bir yanıt döndürdü.".into());
+        return Err("The model gave an empty answer.".into());
     }
     let raw_text = match &message["content"] {
         Value::String(s) => s.clone(),
@@ -530,13 +530,13 @@ pub fn build_anthropic_payload(cfg: &Config, messages: &[Message], tools: &[Tool
 
 pub fn parse_anthropic_response(body: &Value) -> Result<LlmResponse, String> {
     if body["stop_reason"] == "refusal" {
-        return Err("Model bu isteği yanıtlamayı reddetti.".into());
+        return Err("The model refused to answer this request.".into());
     }
     // Its thinking is left out, and never sent back: old pictures are taken out of the history, and thinking may only
     // go back with a history that did not change.
     let content = body["content"]
         .as_array()
-        .ok_or_else(|| "Anthropic boş yanıt döndürdü.".to_owned())?;
+        .ok_or("Anthropic gave an empty answer.")?;
     let mut texts = Vec::new();
     let mut tool_calls = Vec::new();
     for block in content {
@@ -570,20 +570,21 @@ pub fn parse_anthropic_response(body: &Value) -> Result<LlmResponse, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::DEFAULT_MODEL;
 
     #[test]
     fn builds_openai_multimodal_payload_with_audio_and_image() {
-        let cfg = Config::default();
+        let cfg = Config { provider: Provider::OpenRouter, model: DEFAULT_MODEL.into(), ..Config::default() };
         let msgs = vec![
-            Message::system("Sistem"),
+            Message::system("System"),
             Message::user_parts(vec![
-                ContentPart::Text("Bunu incele".into()),
+                ContentPart::Text("Look at this".into()),
                 ContentPart::ImageJpeg("AAAA".into()),
                 ContentPart::InputAudioWav(vec![1, 2, 3, 4]),
             ]),
         ];
         let payload = build_openai_payload(&cfg, &msgs, &[]);
-        assert_eq!(payload["model"], "openai/gpt-6-luna");
+        assert_eq!(payload["model"], DEFAULT_MODEL);
         assert!(payload.get("temperature").is_none());
         let content = payload["messages"][1]["content"].as_array().unwrap();
         assert_eq!(content.len(), 3);
@@ -597,19 +598,19 @@ mod tests {
         let raw = json!({
             "choices": [{
                 "message": {
-                    "content": "Tamam, sk-12345678901234567890",
+                    "content": "Right, sk-12345678901234567890",
                     "tool_calls": [{
                         "id": "call_1",
                         "function": {
                             "name": "click",
-                            "arguments": "{\"x\":500,\"y\":300,\"description\":\"Tamam düğmesi\"}"
+                            "arguments": "{\"x\":500,\"y\":300,\"description\":\"The OK button\"}"
                         }
                     }]
                 }
             }]
         });
         let resp = parse_openai_response(&raw).unwrap();
-        assert_eq!(resp.text, "Tamam, [redacted]");
+        assert_eq!(resp.text, "Right, [redacted]");
         assert_eq!(resp.tool_calls.len(), 1);
         assert_eq!(resp.tool_calls[0].name, "click");
         assert_eq!(resp.tool_calls[0].arguments["x"], 500);
@@ -619,12 +620,12 @@ mod tests {
     fn parses_anthropic_tool_use() {
         let raw = json!({
             "content": [
-                {"type": "text", "text": "Tıklıyorum"},
+                {"type": "text", "text": "I am clicking"},
                 {"type": "tool_use", "id": "tu_1", "name": "open_app", "input": {"name": "Firefox"}}
             ]
         });
         let resp = parse_anthropic_response(&raw).unwrap();
-        assert_eq!(resp.text, "Tıklıyorum");
+        assert_eq!(resp.text, "I am clicking");
         assert_eq!(resp.tool_calls[0].name, "open_app");
         assert_eq!(resp.tool_calls[0].arguments["name"], "Firefox");
     }

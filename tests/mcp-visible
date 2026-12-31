@@ -117,8 +117,8 @@ try:
     seen = call(server, "observe_screen")["result"]["content"][0]["text"]
     print(f"      first look {time.time() - begun:.2f} s")
     check("the cloud is there after a look", len(clouds(server)) == 1 or clouds(server))
-    place = next(l for l in seen.splitlines() if '"Deneme"' in l and "@" in l).split("@")[1].split()[0].split(",")
-    if place[0] == "yeri":
+    place = next(l for l in seen.splitlines() if '"Try it"' in l and "@" in l).split("@")[1].split()[0].split(",")
+    if place[0] == "place:":
         # The compositor does not tell where the windows are, so this one fills the screen, with the button at its lower edge.
         act("window", work="maximize")
         time.sleep(0.8)
@@ -141,7 +141,7 @@ try:
     time.sleep(1.2)
     shot("2-between")
     check("brings a window to the front", act("window", work="front", title="skydive fix") == "In front: Skydive Fixture")
-    check("says when there is no such window", "yok" in act("window", work="front", title="nothing like this"))
+    check("says when there is no such window", "No window" in act("window", work="front", title="nothing like this"))
     if x11:
         about = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(clouds(server)[0])], capture_output=True, text=True).stdout.split()
         check("the cloud has a window on the screen", bool(about) or "none")

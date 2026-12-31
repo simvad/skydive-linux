@@ -28,14 +28,14 @@ area.connect("scroll-event", lambda _, e: say("scroll", e.direction.value_nick))
 entry = Gtk.Entry()
 entry.connect("changed", lambda e: say("text", e.get_text()))
 entry.connect("activate", lambda e: say("enter"))
-button = Gtk.Button(label="Deneme")
+button = Gtk.Button(label="Try it")
 button.connect("clicked", lambda _: say("clicked"))
 column.pack_start(area, True, True, 0)
 column.pack_start(entry, False, False, 0)
 column.pack_start(button, False, False, 0)
 if "secret" in sys.argv:
     # One that is shown to the person, as after "show the password", and one that is not.
-    for name, shown in (("Password", True), ("Kod", False)):
+    for name, shown in (("Password", True), ("Code", False)):
         field = Gtk.Entry(text="hunter2", visibility=shown)
         field.get_accessible().set_name(name)
         column.pack_start(field, False, False, 0)

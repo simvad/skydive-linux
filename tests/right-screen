@@ -23,8 +23,8 @@ if not json.loads(subprocess.run([program, "--doctor"], capture_output=True, tex
 STEPS = [
     ("use_screen", {"number": 3, "move_window": True}),
     ("click", {"x": 500, "y": 500}),
-    ("type_text", {"text": "sağda"}),
-    ("finish", {"summary": "Bitti."}),
+    ("type_text", {"text": "on the right"}),
+    ("finish", {"summary": "Done."}),
 ]
 
 
@@ -83,7 +83,7 @@ threading.Thread(target=model.serve_forever, daemon=True).start()
 folder = os.path.join(os.environ["XDG_CONFIG_HOME"], "skydive-linux")
 os.makedirs(folder)
 with open(os.path.join(folder, "config.toml"), "w") as f:
-    f.write(f'provider = "custom"\nmodel = "played"\napi_base = "http://127.0.0.1:{model.server_port}/v1"\nopens_typing = true\nlanguage = "tr"\n')
+    f.write(f'provider = "custom"\nmodel = "played"\napi_base = "http://127.0.0.1:{model.server_port}/v1"\nopens_typing = true\n')
 
 fixture = subprocess.Popen([sys.executable, os.path.join(here, "window.py"), said])
 time.sleep(2)
@@ -128,16 +128,16 @@ try:
     other("type_text", text="sagdaki monitorde yaz")
     other("press_keys", keys=["enter"])
     until = time.time() + 15
-    while time.time() < until and "text sağda" not in open(said).read():
+    while time.time() < until and "text on the right" not in open(said).read():
         time.sleep(0.2)
     now = kwin("tell(find('Skydive Fixture').map(w => w.output.name))")
     check("the window was taken to the right screen", now == [screens[2]], now)
     words = open(said).read()
-    check("clicked and written there", "press 1" in words and "text sağda" in words, words[-200:])
+    check("clicked and written there", "press 1" in words and "text on the right" in words, words[-200:])
     told = [p.get("text", "") for m in (asked[0]["messages"] if asked else []) if isinstance(m["content"], list) for p in m["content"]]
-    check("the model knows the screens", any("[Ekranlar, soldan sağa] 1: 1280x800" in t for t in told), told)
+    check("the model knows the screens", any("[Screens, left to right] 1: 1280x800" in t for t in told), told)
     tools = [json.dumps(m["content"], ensure_ascii=False) for m in asked[-1]["messages"] if m["role"] == "tool"] if asked else []
-    check("and sees the right one", bool(tools) and "3: 1280x800, GÖRÜNTÜDEKİ" in "".join(tools), tools)
+    check("and sees the right one", bool(tools) and "3: 1280x800, IN THE PICTURE" in "".join(tools), tools)
 finally:
     skydive.kill()
     fixture.kill()

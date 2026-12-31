@@ -186,10 +186,10 @@ impl Link {
 
     fn mouse(&mut self) -> Result<ZwlrVirtualPointerV1, String> {
         if self.pointer.is_none() {
-            let name = self.screens().first().map(|s| s.name.clone()).ok_or("Ekran bulunamadı.")?;
+            let name = self.screens().first().map(|s| s.name.clone()).ok_or("No screen was found.")?;
             self.choose(&name);
         }
-        self.pointer.as_ref().map(|(_, p)| p.clone()).ok_or_else(|| "Ekran bulunamadı.".into())
+        self.pointer.as_ref().map(|(_, p)| p.clone()).ok_or_else(|| "No screen was found.".into())
     }
 
     /// The mouse on that screen.
@@ -211,7 +211,7 @@ impl Link {
 
     fn go(&mut self, x: f64, y: f64) -> Done {
         let screens = self.screens();
-        let screen = screens.iter().find(|s| s.frame.holds(x, y)).or(screens.first()).ok_or("Ekran bulunamadı.")?;
+        let screen = screens.iter().find(|s| s.frame.holds(x, y)).or(screens.first()).ok_or("No screen was found.")?;
         self.choose(&screen.name);
         let area = if self.pointers.version() >= 2 {
             screen.frame
@@ -254,7 +254,7 @@ impl Link {
     }
 
     fn picture(&mut self, name: &str) -> Result<Picture, String> {
-        let output = self.state.outputs.iter().find(|o| o.name == name).ok_or("Ekran bulunamadı.")?;
+        let output = self.state.outputs.iter().find(|o| o.name == name).ok_or("No screen was found.")?;
         let (Some(copy), Some(shm), false) = (self.copy.clone(), self.shm.clone(), output.is_turned) else {
             return with_grim(name);
         };
@@ -293,7 +293,7 @@ impl Link {
         let until = Instant::now() + Duration::from_secs(3);
         while !is_done(&self.state) {
             if Instant::now() > until {
-                return Err("Ekran görüntüsü tamamlanmadı.".into());
+                return Err("The picture of the screen was not finished.".into());
             }
             self.sync()?;
             std::thread::sleep(Duration::from_millis(2));
@@ -343,7 +343,7 @@ fn colours(bytes: &[u8], format: u32, width: usize, height: usize, stride: usize
 /// The usual program of these compositors knows more ways than we do.
 fn with_grim(name: &str) -> Result<Picture, String> {
     let taken = Command::new("grim").args(["-o", name, "-"]).output().ok().filter(|o| o.status.success());
-    let taken = taken.ok_or("Ekran görüntüsü alınamadı. grim kurulu olmalı.")?;
+    let taken = taken.ok_or("Could not take a picture of the screen. grim must be installed.")?;
     let picture = image::load_from_memory(&taken.stdout).map_err(|e| e.to_string())?.to_rgb8();
     Picture::of_rgb(picture.width(), picture.height(), picture.into_raw())
 }
@@ -443,7 +443,7 @@ impl Wlr {
         if link.is_none() {
             *link = Link::new();
         }
-        let own = link.as_mut().ok_or("Masaüstü fare ve klavye izni vermedi.")?;
+        let own = link.as_mut().ok_or("The desktop did not allow the mouse and the keyboard.")?;
         let done = work(own);
         // A connection with an error is of no more use, and the next one starts again.
         if done.is_err() && own.connection.protocol_error().is_some() || own.sync().is_err() {
@@ -470,7 +470,7 @@ impl Ground for Wlr {
         let mut screens = self.with(|l| l.sync().map(|_| l.screens()))?;
         let (mut windows, mut pointer) = (Vec::new(), None);
         if is_sway() {
-            sway_windows(&ask("swaymsg", &["-r", "-t", "get_tree"]).ok_or("Sway yanıt vermiyor.")?, &mut windows);
+            sway_windows(&ask("swaymsg", &["-r", "-t", "get_tree"]).ok_or("Sway does not answer.")?, &mut windows);
             windows.sort_by_key(|w| (!w.focused, !w.shown));
             let outputs = ask("swaymsg", &["-r", "-t", "get_outputs"]).unwrap_or_default();
             let active = outputs.as_array().into_iter().flatten().find(|o| o["focused"] == true).map(|o| text(&o["name"]));
@@ -479,7 +479,7 @@ impl Ground for Wlr {
             let monitors = ask("hyprctl", &["-j", "monitors"]).unwrap_or_default();
             let shown: Vec<i64> = monitors.as_array().into_iter().flatten().filter_map(|m| m["activeWorkspace"]["id"].as_i64()).collect();
             let active = ask("hyprctl", &["-j", "activewindow"]).map(|w| text(&w["address"])).unwrap_or_default();
-            windows = hyprland_windows(&ask("hyprctl", &["-j", "clients"]).ok_or("Hyprland yanıt vermiyor.")?, &active, &shown);
+            windows = hyprland_windows(&ask("hyprctl", &["-j", "clients"]).ok_or("Hyprland does not answer.")?, &active, &shown);
             pointer = ask("hyprctl", &["-j", "cursorpos"]).and_then(|p| p["x"].as_f64().zip(p["y"].as_f64()));
             let active = monitors.as_array().into_iter().flatten().find(|o| o["focused"] == true).map(|o| text(&o["name"]));
             screens.iter_mut().for_each(|s| s.primary = active.as_ref() == Some(&s.name));
@@ -502,7 +502,7 @@ impl Ground for Wlr {
             windows.sort_by_key(|w| !w.focused);
         }
         let middle = screens.iter().find(|s| s.primary).or(screens.first()).map(|s| (s.frame.0 + s.frame.2 / 2.0, s.frame.1 + s.frame.3 / 2.0));
-        Ok(Desktop { windows, screens, pointer: pointer.or(middle).ok_or("Ekran bulunamadı.")? })
+        Ok(Desktop { windows, screens, pointer: pointer.or(middle).ok_or("No screen was found.")? })
     }
 
     fn picture(&self, screen: &Screen) -> Result<Picture, String> {
@@ -545,13 +545,13 @@ impl Ground for Wlr {
                     (Some(letter), None) => l.stroke(if names.len() > 1 { letter.to_ascii_lowercase() } else { letter }, true),
                     _ => None,
                 };
-                let own = own.or_else(|| keys::evdev_keycode(name).map(|k| vec![k as u32])).ok_or_else(|| format!("Klavyede böyle bir tuş yok: {name}"))?;
+                let own = own.or_else(|| keys::evdev_keycode(name).map(|k| vec![k as u32])).ok_or_else(|| format!("There is no such key on the keyboard: {name}"))?;
                 for key in own {
                     push(&mut all, Stroke { key, shift: false, level3: false });
                 }
             }
             if all.is_empty() {
-                return Err("Tuş belirtilmedi.".into());
+                return Err("No key was given.".into());
             }
             l.strike(&all)
         })
@@ -584,12 +584,12 @@ impl Ground for Wlr {
             tell("hyprctl", &["dispatch", "focuswindow", &format!("address:{}", window.id)])?;
             return tell("hyprctl", &["dispatch", "movewindow", &format!("mon:{}", screen.name)]);
         }
-        Err("Bu masaüstü pencereyi başka ekrana taşıtmıyor.".into())
+        Err("This desktop does not let a window be moved to another screen.".into())
     }
 
     fn work(&self, work: &str, window: Option<&Window>) -> Done {
-        const CANNOT: &str = "Bu komut bu masaüstünde yok.";
-        let id = || window.map(|w| w.id.clone()).ok_or("Açık pencere yok.");
+        const CANNOT: &str = "This desktop does not have that command.";
+        let id = || window.map(|w| w.id.clone()).ok_or("There is no open window.");
         if is_sway() {
             let order = match work {
                 "activate" => format!("[con_id={}] focus", id()?),
@@ -625,7 +625,7 @@ impl Ground for Wlr {
         }
         let id = id()?;
         self.with(|l| {
-            let window = l.state.windows.iter().find(|w| w.handle.id().to_string() == id).ok_or("Pencere artık yok.")?;
+            let window = l.state.windows.iter().find(|w| w.handle.id().to_string() == id).ok_or("The window is gone.")?;
             match work {
                 "activate" => window.handle.activate(&l.seat),
                 "close" => window.handle.close(),

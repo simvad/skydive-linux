@@ -33,7 +33,7 @@ const CALLBACK: &str = "/auth/callback";
 const NAMESPACE: &str = "desktop";
 const PATIENCE: Duration = Duration::from_secs(300);
 const EARLY: u64 = 300;
-const SIGN_IN: &str = "Ayarlar'dan ChatGPT ile giriş yapın.";
+const SIGN_IN: &str = "Sign in with ChatGPT in Settings.";
 
 /// A refresh token works once: two renewals at the same time would end the session.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::const_new(());
@@ -79,7 +79,7 @@ fn now() -> u64 {
 
 fn random() -> Result<String, String> {
     let mut bytes = [0u8; 32];
-    ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_| "Rastgele sayı üretilemedi.")?;
+    ring::rand::SystemRandom::new().fill(&mut bytes).map_err(|_| "Could not make a random number.")?;
     Ok(BASE64.encode(bytes))
 }
 
@@ -134,7 +134,7 @@ impl Plan {
         }
         let (state, nonce, verifier) = (random()?, random()?, random()?);
         let challenge = BASE64.encode(digest::digest(&digest::SHA256, verifier.as_bytes()));
-        let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|e| format!("Tarayıcının dönüşü beklenemiyor: {e}"))?;
+        let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|e| format!("Cannot wait for the browser to come back: {e}"))?;
         let back = format!("http://{}{CALLBACK}", listener.local_addr().map_err(|e| e.to_string())?);
 
         let known = !a.client.is_empty();
@@ -162,12 +162,12 @@ impl Plan {
                 }
             }
         }
-        browse(url.as_str()).map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+        browse(url.as_str()).map_err(|e| format!("Could not open the browser: {e}"))?;
         let answer = tokio::time::timeout(PATIENCE, came_back(listener, &state))
             .await
-            .map_err(|_| "Giriş 5 dakikada tamamlanmadı. Yeniden deneyin.")??;
+            .map_err(|_| "The sign-in was not finished in 5 minutes. Try again.")??;
 
-        const WRONG: &str = "Giriş yanıtı güvenlik denetiminden geçmedi. Yeniden deneyin.";
+        const WRONG: &str = "The sign-in answer failed the security check. Try again.";
         let field = |name: &str| answer.get(name).map_or("", String::as_str);
         if !["", ISSUER].contains(&field("iss")) {
             return Err(WRONG.into());
@@ -198,20 +198,20 @@ impl Plan {
                 ("resource", RESOURCE),
             ])
             .await
-            .map_err(|r| format!("ChatGPT girişi tamamlamadı ({} {}). Yeniden deneyin.", r.status, r.code))?;
+            .map_err(|r| format!("ChatGPT did not finish the sign-in ({} {}). Try again.", r.status, r.code))?;
 
         let keys: Value = async { self.http.get(format!("{}/.well-known/jwks.json", self.auth)).send().await?.json().await }
             .await
-            .map_err(|_: reqwest::Error| "OpenAI'ın imza anahtarları alınamadı. Yeniden deneyin.")?;
+            .map_err(|_: reqwest::Error| "Could not get the signing keys of OpenAI. Try again.")?;
         let (subject, email) = verified(reply["id_token"].as_str().unwrap_or(""), &keys, &client, &nonce, now()).ok_or(WRONG)?;
         if !a.subject.is_empty() && a.subject != subject {
             self.revoke(reply["refresh_token"].as_str().unwrap_or(""), &client).await;
-            return Err("Başka bir ChatGPT hesabıyla girdiniz. Hesap değiştirmek için “Başka hesap”ı seçin.".into());
+            return Err("You signed in with another ChatGPT account. To change accounts, choose “Another account”.".into());
         }
         a = Account { client, subject, email, ask_again: !allows_plan(&reply), ..a };
         if a.ask_again {
             keep(&a).await?;
-            return Err("Giriş yapıldı ama ChatGPT planını kullanma izni verilmedi.".into());
+            return Err("Signed in, but using the ChatGPT plan was not allowed.".into());
         }
         let _one = ONE_AT_A_TIME.lock().await;
         renewed(&mut a, &reply);
@@ -287,9 +287,9 @@ impl Plan {
         let mut refused = None;
         loop {
             let access = self.access(refused.as_deref()).await?;
-            let answer = make().bearer_auth(&access).send().await.map_err(|e| redact::scrub(&format!("ChatGPT bağlantısı kurulamadı: {e}")))?;
+            let answer = make().bearer_auth(&access).send().await.map_err(|e| redact::scrub(&format!("Could not connect to ChatGPT: {e}")))?;
             let status = answer.status().as_u16();
-            let body = answer.text().await.map_err(|e| redact::scrub(&format!("Yanıt yarıda kesildi: {e}")))?;
+            let body = answer.text().await.map_err(|e| redact::scrub(&format!("The answer was cut off: {e}")))?;
             match status {
                 200 => return Ok(body),
                 401 if refused.is_none() => refused = Some(access),
@@ -360,7 +360,7 @@ async fn visited(mut stream: TcpStream, state: &str) -> Option<HashMap<String, S
     let url = url::Url::parse("http://127.0.0.1").ok()?.join(target).ok()?;
     let states: Vec<_> = url.query_pairs().filter(|(k, _)| k == "state").collect();
     let ours = url.path() == CALLBACK && states.len() == 1 && states[0].1 == state;
-    let (status, text) = if ours { ("200 OK", "Skydive Linux'a dönebilirsiniz.<br>You can go back to Skydive Linux.") } else { ("400 Bad Request", "") };
+    let (status, text) = if ours { ("200 OK", "You can go back to Skydive Linux.") } else { ("400 Bad Request", "") };
     let page = format!("<!DOCTYPE html><meta charset=utf-8><meta name=color-scheme content='light dark'><title>Skydive Linux</title><p style='font:20px system-ui;text-align:center;margin-top:30vh'>{text}</p>");
     let reply = format!("HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{page}", page.len());
     let _ = stream.write_all(reply.as_bytes()).await;
@@ -470,18 +470,18 @@ fn answered(events: &str) -> Result<LlmResponse, String> {
             _ => {}
         }
     }
-    Err("Yanıt yarıda kesildi. Yeniden deneyin.".into())
+    Err("The answer was cut off. Try again.".into())
 }
 
 fn explained(status: u16, body: &Value) -> String {
     let code = body["error"]["code"].as_str().unwrap_or("");
     let detail = body["error"]["message"].as_str().or(body["detail"].as_str()).unwrap_or(code);
     match (code, status) {
-        ("subscription_sharing_usage_limit_exceeded", _) | (_, 429) => "ChatGPT planınızın ya da bu uygulamanın sınırı doldu: chatgpt.com/settings/usage".into(),
-        ("subscription_sharing_user_not_eligible", _) => "Bu ChatGPT hesabı planını uygulamalarda kullanamıyor.".into(),
-        ("subscription_sharing_usage_unavailable" | "subscription_sharing_user_unavailable", _) | (_, 503) => "ChatGPT planına şu an ulaşılamıyor. Biraz sonra yeniden deneyin.".into(),
+        ("subscription_sharing_usage_limit_exceeded", _) | (_, 429) => "The limit of your ChatGPT plan or of this app is reached: chatgpt.com/settings/usage".into(),
+        ("subscription_sharing_user_not_eligible", _) => "This ChatGPT account cannot use its plan in apps.".into(),
+        ("subscription_sharing_usage_unavailable" | "subscription_sharing_user_unavailable", _) | (_, 503) => "The ChatGPT plan cannot be reached now. Try again in a while.".into(),
         (_, 401) => format!("ChatGPT oturumu kabul edilmedi. {SIGN_IN}"),
-        _ => redact::scrub(&format!("ChatGPT hatası ({status}): {detail}")),
+        _ => redact::scrub(&format!("ChatGPT error ({status}): {detail}")),
     }
 }
 
@@ -512,7 +512,7 @@ mod tests {
         let call = ToolCall { id: "c1".into(), name: "click".into(), arguments: json!({"x": 5}) };
         let messages = [
             Message::system("rules"),
-            Message::user_parts(vec![ContentPart::Text("aç".into()), ContentPart::InputAudioWav(vec![1])]),
+            Message::user_parts(vec![ContentPart::Text("open".into()), ContentPart::InputAudioWav(vec![1])]),
             Message::assistant(String::new(), vec![call]),
             Message::tool_result("c1".into(), "done".into(), Some("AAAA".into())),
         ];
@@ -528,10 +528,10 @@ mod tests {
     #[test]
     fn an_answer_counts_only_when_it_is_whole() {
         let call = r#"data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"c1","namespace":"desktop","name":"click","arguments":"{\"x\":5}"}}"#;
-        let text = r#"data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"Tamam"}]}}"#;
+        let text = r#"data: {"type":"response.output_item.done","item":{"type":"message","content":[{"type":"output_text","text":"Done"}]}}"#;
         let end = r#"data: {"type":"response.completed","response":{}}"#;
         let whole = answered(&format!("event: a\n{text}\n\nevent: b\n{call}\n\n{end}\n\n")).unwrap();
-        assert_eq!((whole.text.as_str(), whole.tool_calls[0].name.as_str(), &whole.tool_calls[0].arguments["x"]), ("Tamam", "click", &json!(5)));
+        assert_eq!((whole.text.as_str(), whole.tool_calls[0].name.as_str(), &whole.tool_calls[0].arguments["x"]), ("Done", "click", &json!(5)));
         assert!(answered(text).is_err());
         let limit = r#"data: {"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#;
         assert!(answered(limit).unwrap_err().contains("settings/usage"));

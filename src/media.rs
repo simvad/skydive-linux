@@ -5,7 +5,7 @@ const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 
 pub async fn player(method: &str) -> Result<(), String> {
-    let say = |e: zbus::Error| format!("Oynatıcıya ulaşılamadı: {e}");
+    let say = |e: zbus::Error| format!("Could not reach the player: {e}");
     let bus = Connection::session().await.map_err(say)?;
     let names: Vec<String> = bus
         .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "ListNames", &())
@@ -27,6 +27,6 @@ pub async fn player(method: &str) -> Result<(), String> {
             break;
         }
     }
-    let name = chosen.ok_or("Çalan bir müzik ya da video yok.")?;
+    let name = chosen.ok_or("No music or video is playing.")?;
     bus.call_method(Some(name.as_str()), PATH, Some(PLAYER), method, &()).await.map(|_| ()).map_err(say)
 }

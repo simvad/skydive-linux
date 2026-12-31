@@ -35,13 +35,13 @@ impl Provider {
             Self::Qwen => "Qwen",
             Self::Mistral => "Mistral (Le Chat)",
             Self::OpenCode => "OpenCode (GLM, MiniMax…)",
-            Self::OtherAgent => "Başka program (ACP)",
+            Self::OtherAgent => "Another program (ACP)",
             Self::OpenRouter => "OpenRouter",
             Self::OpenAI => "OpenAI",
             Self::Anthropic => "Anthropic",
             Self::Google => "Google",
-            Self::Ollama => "Ollama (Yerel)",
-            Self::Custom => "Özel API",
+            Self::Ollama => "Ollama (local)",
+            Self::Custom => "Custom API",
         }
     }
 
@@ -179,7 +179,7 @@ pub enum Ask {
 
 impl Ask {
     pub const ALL: [Self; 8] = [Self::Send, Self::Pay, Self::Delete, Self::Trash, Self::Close, Self::Copy, Self::System, Self::Passwords];
-    pub const DEFAULT: [Self; 5] = [Self::Send, Self::Pay, Self::Delete, Self::Trash, Self::Passwords];
+    pub const DEFAULT: [Self; 6] = [Self::Send, Self::Pay, Self::Delete, Self::Trash, Self::System, Self::Passwords];
 
     /// The person said it with their own mouth, which anybody near can do too: what cannot be undone takes a click.
     pub fn by_voice(self) -> ByVoice {
@@ -192,13 +192,13 @@ impl Ask {
     }
 }
 
-/// Whether a question may be answered yes by voice. No always may.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Whether a question may be answered yes by voice, the strictest last. No always may.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ByVoice {
     Yes,
-    WithName,
-    /// With the name too, and "send it" is a yes.
+    /// With the name, and "send it" is a yes.
     ToSend,
+    WithName,
     No,
 }
 
@@ -216,6 +216,7 @@ pub struct ModelPreset {
     pub supports_audio: bool,
 }
 
+/// Of a provider with a key, when none was chosen.
 pub const DEFAULT_MODEL: &str = "openai/gpt-6-luna";
 
 const fn preset(id: &'static str, label: &'static str, provider: Provider, supports_audio: bool) -> ModelPreset {
@@ -223,26 +224,26 @@ const fn preset(id: &'static str, label: &'static str, provider: Provider, suppo
 }
 
 pub const PRESET_MODELS: &[ModelPreset] = &[
-    preset("openai/gpt-6-luna", "GPT-6 Luna · Hızlı", Provider::OpenRouter, false),
-    preset("openai/gpt-6.2-sol", "GPT-6.2 Sol · Güçlü", Provider::OpenRouter, false),
-    preset("openai/gpt-6.3-astra", "GPT-6.3 Astra · Ses + Görsel", Provider::OpenRouter, true),
-    preset("anthropic/claude-haiku-5.5", "Claude Haiku 5.5 · Hızlı", Provider::OpenRouter, false),
-    preset("anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6 · Güçlü", Provider::OpenRouter, false),
-    preset("google/gemini-3.8-flash", "Gemini 3.8 Flash · Ses + Görsel", Provider::OpenRouter, true),
-    preset("qwen/qwen3.8-omni-flash", "Qwen 3.8 Omni Flash · Ses + Görsel", Provider::OpenRouter, true),
+    preset("openai/gpt-6-luna", "GPT-6 Luna · Fast", Provider::OpenRouter, false),
+    preset("openai/gpt-6.2-sol", "GPT-6.2 Sol · Strong", Provider::OpenRouter, false),
+    preset("openai/gpt-6.3-astra", "GPT-6.3 Astra · Voice + Vision", Provider::OpenRouter, true),
+    preset("anthropic/claude-haiku-5.5", "Claude Haiku 5.5 · Fast", Provider::OpenRouter, false),
+    preset("anthropic/claude-sonnet-5.6", "Claude Sonnet 5.6 · Strong", Provider::OpenRouter, false),
+    preset("google/gemini-3.8-flash", "Gemini 3.8 Flash · Voice + Vision", Provider::OpenRouter, true),
+    preset("qwen/qwen3.8-omni-flash", "Qwen 3.8 Omni Flash · Voice + Vision", Provider::OpenRouter, true),
     // Until the account says which ones it has.
-    preset("gpt-6-luna", "GPT-6 Luna · Hızlı", Provider::ChatGpt, false),
-    preset("gpt-6.2-sol", "GPT-6.2 Sol · Güçlü", Provider::ChatGpt, false),
-    preset("sonnet", "Claude Sonnet · Dengeli", Provider::ClaudeCode, false),
-    preset("haiku", "Claude Haiku · Hızlı", Provider::ClaudeCode, false),
-    preset("opus", "Claude Opus · En güçlü", Provider::ClaudeCode, false),
-    preset("gpt-6-luna", "GPT-6 Luna · Hızlı", Provider::OpenAI, false),
-    preset("gpt-6.2-sol", "GPT-6.2 Sol · Güçlü", Provider::OpenAI, false),
-    preset("claude-haiku-5-5", "Claude Haiku 5.5 · Hızlı", Provider::Anthropic, false),
-    preset("claude-sonnet-5-6", "Claude Sonnet 5.6 · Güçlü", Provider::Anthropic, false),
-    preset("claude-opus-5-6", "Claude Opus 5.6 · En güçlü", Provider::Anthropic, false),
-    preset("gemini-3.8-flash", "Gemini 3.8 Flash · Ses + Görsel", Provider::Google, true),
-    preset("llama3.2-vision", "Ollama Yerel · Görsel", Provider::Ollama, false),
+    preset("gpt-6-luna", "GPT-6 Luna · Fast", Provider::ChatGpt, false),
+    preset("gpt-6.2-sol", "GPT-6.2 Sol · Strong", Provider::ChatGpt, false),
+    preset("sonnet", "Claude Sonnet · Balanced", Provider::ClaudeCode, false),
+    preset("haiku", "Claude Haiku · Fast", Provider::ClaudeCode, false),
+    preset("opus", "Claude Opus · Strongest", Provider::ClaudeCode, false),
+    preset("gpt-6-luna", "GPT-6 Luna · Fast", Provider::OpenAI, false),
+    preset("gpt-6.2-sol", "GPT-6.2 Sol · Strong", Provider::OpenAI, false),
+    preset("claude-haiku-5-5", "Claude Haiku 5.5 · Fast", Provider::Anthropic, false),
+    preset("claude-sonnet-5-6", "Claude Sonnet 5.6 · Strong", Provider::Anthropic, false),
+    preset("claude-opus-5-6", "Claude Opus 5.6 · Strongest", Provider::Anthropic, false),
+    preset("gemini-3.8-flash", "Gemini 3.8 Flash · Voice + Vision", Provider::Google, true),
+    preset("llama3.2-vision", "Ollama local · Vision", Provider::Ollama, false),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -261,9 +262,6 @@ pub struct Config {
     pub paste: bool,
     pub voice_input: VoiceInputMode,
     pub voice_reply: bool,
-    pub language: String,
-    /// "tr", "en" or "auto"; empty is the one of the app.
-    pub speech_language: String,
     /// The microphone stays open after a request, until it is closed or nothing was said for this many seconds. 0 is no limit.
     pub follow_up: bool,
     pub follow_up_seconds: u64,
@@ -296,8 +294,8 @@ pub const NAMES: &str = "Skydive, Hey Skydive";
 impl Default for Config {
     fn default() -> Self {
         Self {
-            provider: Provider::OpenRouter,
-            model: DEFAULT_MODEL.into(),
+            provider: Provider::ClaudeCode,
+            model: "sonnet".into(),
             api_base: String::new(),
             agent_command: String::new(),
             api_key_override: None,
@@ -307,10 +305,8 @@ impl Default for Config {
             paste: false,
             voice_input: VoiceInputMode::LocalWhisper,
             voice_reply: false,
-            language: "tr".into(),
-            speech_language: String::new(),
             follow_up: true,
-            follow_up_seconds: 0,
+            follow_up_seconds: 30,
             opens_typing: false,
             pace: Pace::Balanced,
             instructions: String::new(),
@@ -342,10 +338,17 @@ impl Config {
 
     pub fn load() -> Self {
         let path = Self::config_path();
-        let mut cfg = fs::read_to_string(&path)
-            .ok()
-            .and_then(|raw| toml::from_str::<Config>(&raw).ok())
-            .unwrap_or_default();
+        let mut cfg = match fs::read_to_string(&path).map(|raw| toml::from_str::<Config>(&raw)) {
+            Ok(Ok(cfg)) => cfg,
+            Ok(Err(e)) => {
+                // What was chosen about asking would be gone at the next save without a word: it is put aside.
+                let aside = path.with_extension("toml.broken");
+                eprintln!("{} cannot be read, so the defaults are used. It is kept as {}.\n{e}", path.display(), aside.display());
+                let _ = fs::rename(&path, &aside);
+                Self::default()
+            }
+            Err(_) => Self::default(),
+        };
         cfg.apply_env_overrides();
         if cfg.max_steps == 0 || cfg.max_steps > 100 {
             cfg.max_steps = 25;
@@ -383,11 +386,6 @@ impl Config {
         }
     }
 
-    /// In the language of the interface.
-    pub fn say(&self, tr: &str, en: &str) -> String {
-        if self.language.eq_ignore_ascii_case("en") { en } else { tr }.to_owned()
-    }
-
     pub fn names(&self) -> Vec<String> {
         self.wake_names.split(',').map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).collect()
     }
@@ -400,10 +398,10 @@ impl Config {
     pub fn save(&self) -> Result<(), String> {
         let path = Self::config_path();
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| format!("Yapılandırma klasörü açılamadı: {e}"))?;
+            fs::create_dir_all(parent).map_err(|e| format!("Could not create the settings folder: {e}"))?;
         }
         let encoded = toml::to_string_pretty(self)
-            .map_err(|e| format!("Yapılandırma kodlanamadı: {e}"))?;
+            .map_err(|e| format!("Could not encode the settings: {e}"))?;
         let tmp = path.with_extension("toml.tmp");
         // It may hold a key: nobody else reads it, not even while it is being written.
         let _ = fs::remove_file(&tmp);
@@ -413,8 +411,8 @@ impl Config {
             .mode(0o600)
             .open(&tmp)
             .and_then(|mut file| file.write_all(encoded.as_bytes()))
-            .map_err(|e| format!("Yapılandırma yazılamadı: {e}"))?;
-        fs::rename(&tmp, &path).map_err(|e| format!("Yapılandırma kaydedilemedi: {e}"))?;
+            .map_err(|e| format!("Could not write the settings: {e}"))?;
+        fs::rename(&tmp, &path).map_err(|e| format!("Could not save the settings: {e}"))?;
         Ok(())
     }
 
@@ -520,13 +518,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_is_gpt6_luna_openrouter() {
+    fn the_defaults_ask_and_use_the_plan() {
         let cfg = Config::default();
-        assert_eq!(cfg.provider, Provider::OpenRouter);
-        assert_eq!(cfg.model, "openai/gpt-6-luna");
+        assert_eq!(cfg.provider, Provider::ClaudeCode);
+        assert!(PRESET_MODELS.iter().any(|m| m.provider == cfg.provider && m.id == cfg.model));
         assert_eq!(cfg.mode, AgentMode::Act);
         assert_eq!(cfg.safety, SafetyMode::AskRisky);
-        assert_eq!(cfg.language, "tr");
+        assert!(cfg.asks_before.contains(&Ask::System));
     }
 
     #[test]
@@ -549,7 +547,7 @@ mod tests {
 
     #[test]
     fn toml_round_trip() {
-        let mut cfg = Config::default();
+        let mut cfg = Config { provider: Provider::OpenRouter, ..Config::default() };
         cfg.model = "google/gemini-3.8-flash".into();
         cfg.voice_input = VoiceInputMode::DirectAudio;
         cfg.voice_reply = true;
@@ -565,7 +563,7 @@ mod tests {
 
     #[test]
     fn audio_capability_detection() {
-        let mut cfg = Config::default();
+        let mut cfg = Config { provider: Provider::OpenRouter, model: DEFAULT_MODEL.into(), ..Config::default() };
         assert!(!cfg.model_supports_audio());
         cfg.model = "openai/gpt-6.3-astra".into();
         assert!(cfg.model_supports_audio());

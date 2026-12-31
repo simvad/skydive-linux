@@ -127,7 +127,7 @@ pub async fn save(provider: &str, label: &str, key: &str) -> Result<(), String> 
     let write = async { Keyring::open().await?.write(provider, label, key).await };
     match tokio::time::timeout(PATIENCE, write).await {
         Ok(Ok(())) => Ok(()),
-        Ok(Err(e)) => Err(format!("Anahtarlık kullanılamadı: {e}")),
-        Err(_) => Err("Anahtarlık yanıt vermedi.".into()),
+        Ok(Err(e)) => Err(format!("Could not use the keyring: {e}")),
+        Err(_) => Err("The keyring did not answer.".into()),
     }
 }

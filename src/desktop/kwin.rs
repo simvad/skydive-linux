@@ -74,11 +74,20 @@ impl Desktop {
         self.windows.iter().find(|w| w.focused && !w.is_own()).or_else(|| self.windows.iter().find(|w| w.is_program() && !w.is_own()))
     }
 
+    /// Who gets the keys. Our own windows let go of the keyboard before anything is typed.
+    pub fn keyboard(&self) -> super::Keyboard {
+        match self.windows.iter().find(|w| w.focused && !w.is_own()) {
+            Some(w) if keys::is_terminal_app(&w.class) || keys::is_terminal_app(&w.app) => super::Keyboard::Terminal,
+            Some(_) => super::Keyboard::Window,
+            None => super::Keyboard::Elsewhere,
+        }
+    }
+
     /// The window with these words in its title, the one in front first. A minimized one counts too.
     pub fn titled(&self, words: &str) -> Result<&Window, String> {
         let words = words.trim().to_lowercase();
         let is = |w: &&Window| matches!(w.kind, 0 | 3 | 4) && !w.is_own() && w.title.to_lowercase().contains(&words);
-        self.windows.iter().find(is).filter(|_| !words.is_empty()).ok_or_else(|| format!("Bu başlıkta pencere yok: {words}"))
+        self.windows.iter().find(is).filter(|_| !words.is_empty()).ok_or_else(|| format!("No window has this title: {words}"))
     }
 
     /// The one the person made the main one.
@@ -117,13 +126,13 @@ impl Desktop {
             return String::new();
         }
         let all = self.in_order().into_iter().enumerate().map(|(i, s)| {
-            let main = if s.primary { ", ana" } else { "" };
-            let seen = if s.name == shown.name { ", GÖRÜNTÜDEKİ" } else { "" };
+            let main = if s.primary { ", main" } else { "" };
+            let seen = if s.name == shown.name { ", IN THE PICTURE" } else { "" };
             format!("{}: {}x{}{main}{seen}", i + 1, s.frame.2, s.frame.3)
         });
-        let mut text = format!("[Ekranlar, soldan sağa] {}\n", all.collect::<Vec<_>>().join(" · "));
+        let mut text = format!("[Screens, left to right] {}\n", all.collect::<Vec<_>>().join(" · "));
         if let Some((number, front)) = self.front().and_then(|w| Some((self.in_order().iter().position(|s| Some(&s.name) == self.screen_of(w).map(|s| &s.name))? + 1, w))).filter(|(n, _)| self.in_order()[n - 1].name != shown.name) {
-            text.push_str(&format!("[Klavye görüntüdeki ekranda değil: öndeki pencere \"{}\" {number}. ekranda]\n", front.title.chars().take(60).collect::<String>()));
+            text.push_str(&format!("[The keyboard is not on the screen in the picture: the front window \"{}\" is on screen {number}]\n", front.title.chars().take(60).collect::<String>()));
         }
         text
     }
@@ -244,7 +253,7 @@ pub(super) struct Seen {
 impl Seen {
     /// From the 0..1000 of the model to the desktop.
     pub fn place(&self, x: f64, y: f64) -> Result<(f64, f64), String> {
-        let screen = self.screen.ok_or("Önce ekrana bakılmalı (observe_screen).")?;
+        let screen = self.screen.ok_or("Look at the screen first (observe_screen).")?;
         let (dx, dy) = keys::denormalize(x, y, screen.2 as u32, screen.3 as u32);
         Ok((screen.0 + dx, screen.1 + dy))
     }
@@ -348,7 +357,7 @@ fn plugin(pid: u32) -> String {
 }
 
 fn folder() -> Result<PathBuf, String> {
-    let base = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR yok.")?;
+    let base = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set.")?;
     let folder = PathBuf::from(base).join("skydive-linux");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     Ok(folder)
@@ -380,7 +389,7 @@ impl Kwin {
     async fn connect() -> Result<Link, String> {
         let say = |e: zbus::Error| format!("D-Bus: {e}");
         let bus = Connection::session().await.map_err(say)?;
-        let kwin = process_of(&bus, KWIN).await.ok_or("KWin çalışmıyor.")?;
+        let kwin = process_of(&bus, KWIN).await.ok_or("KWin is not running.")?;
         let (work, receiver) = mpsc::unbounded_channel();
         let waiting = Waiting::default();
         let heard = Arc::new(Notify::new());
@@ -421,21 +430,21 @@ impl Kwin {
                 }
             }
         }
-        Err("KWin yanıt vermiyor.".into())
+        Err("KWin does not answer.".into())
     }
 
     pub async fn desktop(&self) -> Result<Desktop, String> {
-        serde_json::from_value(self.ask("windows", json!({})).await?).map_err(|e| format!("KWin yanıtı okunamadı: {e}"))
+        serde_json::from_value(self.ask("windows", json!({})).await?).map_err(|e| format!("Could not read the answer of KWin: {e}"))
     }
 
     /// The desktop as it is now, unless this is no moment to touch it.
     pub async fn free_desktop(&self) -> Result<Desktop, String> {
         let desktop = self.desktop().await?;
         if desktop.windows.iter().any(Window::asks_for_password) {
-            return Err("Sistem şifre soruyor. Bunu yalnız siz yanıtlayabilirsiniz.".into());
+            return Err("The system is asking for a password. Only you can answer that.".into());
         }
         if super::is_locked(&self.link().await?.bus).await {
-            return Err("Ekran kilitli.".into());
+            return Err("The screen is locked.".into());
         }
         Ok(desktop)
     }
@@ -465,7 +474,7 @@ impl Kwin {
     /// The screen of the person and what its front window says is on it.
     pub async fn observe(&self, chosen: Option<&str>) -> Result<(CapturedFrame, Option<UiTreeSnapshot>, String), String> {
         let desktop = self.free_desktop().await?;
-        let (screen, front) = desktop.looked_at(chosen).ok_or("Ekran bulunamadı.")?;
+        let (screen, front) = desktop.looked_at(chosen).ok_or("No screen was found.")?;
         let (screen, front, screens) = (screen.clone(), front.cloned(), desktop.tell_screens(screen));
         let others = desktop.windows.iter().filter(|w| !w.focused && !w.is_own() && !w.title.is_empty() && w.kind == 0).take(12).map(|w| w.title.chars().take(60).collect()).collect();
         // KWin knows the name of the program even when the program itself says nothing.
@@ -517,7 +526,7 @@ impl Kwin {
                 &(screen.name.as_str(), options, zbus::zvariant::Fd::from(writer.as_fd())),
             )
             .await
-            .map_err(|e| format!("Ekran görüntüsü alınamadı: {e}"))?
+            .map_err(|e| format!("Could not take a picture of the screen: {e}"))?
             .body()
             .deserialize()
             .map_err(|e| e.to_string())?;
@@ -527,7 +536,7 @@ impl Kwin {
         let number = |name: &str| about.get(name).and_then(|v| u32::try_from(v).ok()).unwrap_or(0) as usize;
         let (width, height, stride, format) = (number("width"), number("height"), number("stride"), number("format"));
         if width == 0 || height == 0 || stride < width * 4 {
-            return Err("KWin beklenmeyen bir görüntü verdi.".into());
+            return Err("KWin gave an unexpected picture.".into());
         }
         let read = tokio::task::spawn_blocking(move || {
             let mut bytes = Vec::with_capacity(stride * height);
@@ -535,7 +544,7 @@ impl Kwin {
         });
         let mut bytes = tokio::time::timeout(Duration::from_secs(4), read)
             .await
-            .map_err(|_| "Ekran görüntüsü tamamlanmadı.")?
+            .map_err(|_| "The picture of the screen was not finished.")?
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;
         fill_end(&mut bytes, stride * height);
@@ -676,12 +685,12 @@ impl Kwin {
 
     pub async fn type_text(&self, text: &str, paste: bool) -> Result<(), String> {
         let desktop = self.free_desktop().await?;
-        let front = desktop.front().ok_or("Yazılacak pencere yok.")?;
+        let front = desktop.front().ok_or("There is no window to type in.")?;
         let origin = (!front.x11).then_some((front.surface.0 as i32, front.surface.1 as i32));
         let (pid, title, terminal) = (front.pid, front.title.clone(), keys::is_terminal_app(&front.class));
         let tree = tokio::task::spawn_blocking(move || access::inspect(pid, &title, origin)).await.ok().flatten();
         if tree.iter().flat_map(|t| &t.elements).any(|e| e.secret && e.focused) {
-            return Err("Şifre alanına yazmam. Şifreyi siz girin.".into());
+            return Err("I do not type in password fields. Enter the password yourself.".into());
         }
         let layout = self.layout().await;
         if let Some(strokes) = if paste { None } else { self.hand(|h| h.strokes(text, layout))? } {
@@ -732,7 +741,7 @@ impl Link {
             }
             return Ok(());
         }
-        Err("KWin pencere betiğini kabul etmedi.".into())
+        Err("KWin did not accept the window script.".into())
     }
 }
 
@@ -750,13 +759,13 @@ pub struct Picture(image::RgbImage);
 impl Picture {
     pub fn new(bytes: &[u8], width: usize, height: usize, stride: usize, format: usize) -> Result<Self, String> {
         if bytes.len() < stride * height {
-            return Err("Ekran görüntüsü yarım geldi.".into());
+            return Err("The picture of the screen came in half.".into());
         }
         // The numbers of `QImage::Format`: 4 to 6 are blue first, 16 to 18 red first.
         let order = match format {
             4..=6 => [2, 1, 0],
             16..=18 => [0, 1, 2],
-            _ => return Err(format!("Bilinmeyen görüntü biçimi: {format}")),
+            _ => return Err(format!("Unknown picture format: {format}")),
         };
         let mut rgb = Vec::with_capacity(width * height * 3);
         for row in bytes.chunks_exact(stride).take(height) {
@@ -768,7 +777,7 @@ impl Picture {
     }
 
     pub fn of_rgb(width: u32, height: u32, rgb: Vec<u8>) -> Result<Self, String> {
-        image::RgbImage::from_raw(width, height, rgb).map(Self).ok_or_else(|| "Görüntü okunamadı.".into())
+        image::RgbImage::from_raw(width, height, rgb).map(Self).ok_or_else(|| "Could not read the picture.".into())
     }
 
     /// In parts of the whole.
@@ -835,7 +844,7 @@ mod tests {
         // It may have been unplugged since.
         assert_eq!(seen(Some("gone")).0, "middle");
         let told = all.tell_screens(all.in_order()[2]);
-        assert!(told.contains("2: 100x100, ana · 3: 100x100, GÖRÜNTÜDEKİ") && told.contains("\"mail\" 2. ekranda"), "{told}");
+        assert!(told.contains("2: 100x100, main · 3: 100x100, IN THE PICTURE") && told.contains("\"mail\" is on screen 2"), "{told}");
         assert!(!all.tell_screens(all.in_order()[1]).contains("Klavye"));
         assert_eq!(Desktop { screens: vec![screen("only", 0.0, true)], ..all }.tell_screens(&screen("only", 0.0, true)), "");
     }

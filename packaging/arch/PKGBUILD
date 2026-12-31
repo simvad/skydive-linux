@@ -8,7 +8,7 @@ pkgdesc='Tell your desktop what to do, by voice or by typing'
 arch=(x86_64)
 url='https://github.com/omerdeb/skydive-linux'
 license=(Apache-2.0)
-depends=(gtk3 gtk-layer-shell webkit2gtk-4.1 at-spi2-core librsvg libxkbcommon libpulse vulkan-icd-loader wayland gcc-libs)
+depends=(gtk3 gtk-layer-shell webkit2gtk-4.1 at-spi2-core librsvg libxkbcommon libpulse wayland gcc-libs)
 optdepends=('gst-plugin-pipewire: seeing the screen on GNOME'
             'gst-plugins-good: seeing the screen on GNOME'
             'speech-dispatcher: answers by voice')
