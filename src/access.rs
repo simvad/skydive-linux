@@ -146,6 +146,17 @@ pub fn press(pid: i32, title: &str, origin: Option<(i32, i32)>, element: &UiElem
     run_inspector(&[pid.to_string(), title.to_owned(), x, y, element]) == Some(true)
 }
 
+/// Whether the bus the programs tell of themselves on answers. It may be gone while the desktop still names it, and then nothing
+/// tells a password field from any other.
+pub fn is_reachable() -> bool {
+    let flags = gio::DBusConnectionFlags::AUTHENTICATION_CLIENT | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION;
+    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .and_then(|bus| bus.call_sync(Some("org.a11y.Bus"), "/org/a11y/bus", "org.a11y.Bus", "GetAddress", None, None, gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE))
+        .ok()
+        .and_then(|told| told.child_value(0).get::<String>())
+        .is_some_and(|address| gio::DBusConnection::for_address_sync(&address, flags, None, gio::Cancellable::NONE).is_ok())
+}
+
 /// The desktop itself asks for a password: an authentication, a Wi-Fi key or a keyring, drawn by the shell and not in a window.
 pub fn shell_asks_password() -> bool {
     run_inspector(&["prompt".into()]) == Some(true)

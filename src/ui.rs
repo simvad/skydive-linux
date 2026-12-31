@@ -1784,7 +1784,7 @@ impl App {
             "voice_reply": c.voice_reply, "max_steps": c.max_steps,
             "shortcut": c.global_shortcut, "refused": *self.refused_shortcut.borrow(),
             "theme": c.theme, "show_marks": c.show_marks,
-            "way": self.desktop.name(), "connected": self.desktop.is_connected(), "sees_person": person::is_seen(),
+            "way": self.desktop.name(), "connected": self.desktop.is_connected(), "sees_person": person::is_seen(), "accessible": crate::access::is_reachable(),
             "voice_model": voice::model(), "has_voice": voice::path().is_file(), "has_microphone": glib::find_program_in_path("parec").is_some(),
             "autostart": autostart().is_some_and(|f| f.exists()), "version": env!("CARGO_PKG_VERSION"),
             "myself": std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default(),

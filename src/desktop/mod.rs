@@ -39,6 +39,14 @@ pub fn is_desktop(name: &str) -> bool {
 
 const UNSEEN: &str = "[This window has a password field. This desktop does not tell where it is, so the picture is blacked out. The user must enter the password; look again once the field is gone.]\n";
 
+/// Without it a password would be in the picture like anything else, so nothing is looked at or typed.
+async fn knows_passwords() -> Result<(), String> {
+    if tokio::task::spawn_blocking(access::is_reachable).await.unwrap_or(false) {
+        return Ok(());
+    }
+    Err("The accessibility service does not answer, so password fields cannot be hidden. Restart it with: systemctl --user restart at-spi-dbus-bus. Then start Skydive and your other programs again.".into())
+}
+
 /// Whether there is something now that only the person may answer: the lock of the screen, or a password asked for by the desktop
 /// itself, which on GNOME and Cinnamon is no window of its own.
 pub(crate) async fn may_act(bus: &zbus::Connection) -> Result<(), String> {
@@ -349,6 +357,7 @@ impl DesktopController {
 
     /// The screen, and in words what is in the window in front.
     pub async fn observe(&self, may_ask: bool) -> Result<(CapturedFrame, String, String), String> {
+        knows_passwords().await?;
         let chosen = self.chosen();
         let (frame, tree, screens) = match &self.way {
             Way::Kwin(kwin) => kwin.observe(chosen.as_deref()).await?,
@@ -435,6 +444,7 @@ impl DesktopController {
 
     /// `paste`: at once, through the clipboard, which is given back.
     pub async fn type_text(&self, text: &str, active_app: &str, paste: bool) -> Result<(), String> {
+        knows_passwords().await?;
         self.keys_are_seen().await?;
         match &self.way {
             Way::Kwin(kwin) => kwin.type_text(text, paste).await,

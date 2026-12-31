@@ -177,7 +177,7 @@ try:
                     answer = json.loads(again.stdout.readline())
                     took = time.time() - began
                     again.stdin.close()
-                if "error" in answer or '"Deneme"' not in answer["result"]["content"][0]["text"]:
+                if "error" in answer or '"Try it"' not in answer["result"]["content"][0]["text"]:
                     return f"time {turn + 1}: {json.dumps(answer, ensure_ascii=False)[:300]}"
                 if took > 6:
                     return f"time {turn + 1} took {took:.1f} s"
@@ -209,7 +209,7 @@ try:
         time.sleep(0.8)
         button = 500, 976
     else:
-        button = seen('"Deneme"')
+        button = seen('"Try it"')
 
     def at_area():
         """Above the button and the entry, where only the mouse counts."""
@@ -269,7 +269,7 @@ try:
             fields = [l for l in text["text"].splitlines() if "(password field)" in l]
             if len(fields) != 2:
                 return f"{len(fields)} fields: {text['text'][:500]}"
-            if "yeri görüntüde" in fields[0]:
+            if "place: see the picture" in fields[0]:
                 most = max(light(x, y) for x in range(5, 1000, 10) for y in range(5, 1000, 10))
                 return most < 60 or f"the picture is as light as {most}"
             for field in fields:
@@ -277,7 +277,7 @@ try:
                 most = max(light(x + by, y) for by in range(-100, 101, 5))
                 if most > 60:
                     return f"{field} is as light as {most}"
-            x, y = map(float, next(l for l in text["text"].splitlines() if '"Deneme"' in l).split("@")[1].split()[0].split(","))
+            x, y = map(float, next(l for l in text["text"].splitlines() if '"Try it"' in l).split("@")[1].split()[0].split(","))
             return light(x - 40, y) > 100 or "all of it is dark"
 
         check("no password in the picture, shown or not", hides)

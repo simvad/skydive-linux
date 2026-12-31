@@ -284,6 +284,7 @@ const PAGES = {
     heading('Computer'),
     group(
       row('Screen and input', {kwin: 'KDE Plasma', x11: 'X11', wlr: 'Wayland (wlroots)'}[s.way] ?? 'Desktop portal', s.connected ? status(true, 'Connected') : push('Connect', () => say('connect'))),
+      row('Buttons and password fields', 'Told by the accessibility service. Without it Skydive does nothing', status(s.accessible, s.accessible ? 'Recognised' : 'The service does not answer')),
       row('Noticing you', 'So that it pauses when you touch the mouse or the keyboard',
         status(s.sees_person, s.sees_person ? 'On' : 'Only Esc stops it')),
     ),

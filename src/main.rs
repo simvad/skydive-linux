@@ -68,6 +68,7 @@ fn run_doctor() -> Result<(), String> {
     let spd_say = glib::find_program_in_path("spd-say").is_some();
     let layer = runtime().join("libgtk-layer-shell.so.0").exists()
         || unsafe { libloading::Library::new("libgtk-layer-shell.so.0") }.is_ok();
+    let accessible = access::is_reachable();
     let portal_rd = has_portal("org.freedesktop.portal.RemoteDesktop");
     let portal_sc = has_portal("org.freedesktop.portal.ScreenCast");
     let portal_gs = has_portal("org.freedesktop.portal.GlobalShortcuts");
@@ -89,10 +90,14 @@ fn run_doctor() -> Result<(), String> {
         "portal_global_shortcuts": portal_gs,
         "way": desktop::DesktopController::new(None, std::sync::Arc::new(|_| {})).name(),
         "sees_mouse_and_keyboard": person::is_seen(),
+        "accessibility": accessible,
     });
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
     if !model || !parec {
         return Err("The voice is incomplete: the speech model or parec is missing.".into());
+    }
+    if !accessible {
+        return Err("The accessibility service does not answer, so password fields cannot be recognised and nothing is done. Try: systemctl --user restart at-spi-dbus-bus".into());
     }
     Ok(())
 }

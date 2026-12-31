@@ -23,10 +23,21 @@ fn named(seen: &Value, name: &str) -> Value {
     all.iter().find(|e| e["name"] == name).unwrap_or_else(|| panic!("no {name} in {seen}")).clone()
 }
 
+/// Whether the self-check says that password fields can be told.
+fn is_accessible(bus: Option<&str>) -> Value {
+    let mut check = Command::new(env!("CARGO_BIN_EXE_skydive-linux"));
+    check.arg("--doctor");
+    if let Some(bus) = bus {
+        check.env("DBUS_SESSION_BUS_ADDRESS", bus);
+    }
+    serde_json::from_slice::<Value>(&check.output().unwrap().stdout).unwrap()["accessibility"].clone()
+}
+
 #[test]
 #[ignore = "requires a private graphical session"]
 fn accessible_actions() {
     assert_eq!(std::env::var("SKYDIVE_ISOLATED").as_deref(), Ok("1"));
+    assert_eq!((is_accessible(None), is_accessible(Some("unix:path=/nowhere"))), (json!(true), json!(false)));
     gtk::init().unwrap();
     let window = gtk::Window::new(gtk::WindowType::Toplevel);
     window.set_title(TITLE);
