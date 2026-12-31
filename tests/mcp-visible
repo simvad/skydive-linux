@@ -118,7 +118,7 @@ try:
     print(f"      first look {time.time() - begun:.2f} s")
     check("the cloud is there after a look", len(clouds(server)) == 1 or clouds(server))
     place = next(l for l in seen.splitlines() if '"Try it"' in l and "@" in l).split("@")[1].split()[0].split(",")
-    if place[0] == "yeri":
+    if place[0] == "place:":
         # The compositor does not tell where the windows are, so this one fills the screen, with the button at its lower edge.
         act("window", work="maximize")
         time.sleep(0.8)
