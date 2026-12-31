@@ -35,14 +35,15 @@ jobs:
           apt-get install -y git curl cmake ninja-build build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libxkbcommon0 libgtk-layer-shell0 libwayland-dev libatspi2.0-dev pulseaudio-utils desktop-file-utils at-spi2-core xvfb xauth dbus-daemon python3 procps
           ./tools/setup-voice --libs-only
           cargo build --locked --release
-          cargo test --locked --release
-          env GDK_BACKEND=x11 XDG_SESSION_TYPE=x11 SKYDIVE_ISOLATED=1 xvfb-run -a dbus-run-session -- cargo test --locked --release --test desktop -- --ignored
-          desktop-file-validate assets/skydive-linux.desktop
       - uses: actions/upload-artifact@v4
         with:
           name: program
           path: target/release/skydive-linux
           retention-days: 3
+      - run: |
+          cargo test --locked --release
+          env GDK_BACKEND=x11 XDG_SESSION_TYPE=x11 SKYDIVE_ISOLATED=1 xvfb-run -a dbus-run-session -- cargo test --locked --release --test desktop -- --ignored
+          desktop-file-validate assets/skydive-linux.desktop
 
   # The program does its work on each of these, in a private session.
   desktops:
@@ -62,7 +63,7 @@ jobs:
           - { kind: metacity, way: x11, install: metacity }
           - { kind: openbox, way: x11, install: openbox }
           - { kind: i3, way: x11, install: i3-wm, flags: tiles }
-          - { kind: sway, way: wlr, install: sway libcap2-bin }
+          - { kind: sway, way: wlr, install: sway libcap2-bin foot }
           - { kind: labwc, way: wlr, install: labwc, flags: places-unknown }
     name: ${{ matrix.kind }}
     steps:
@@ -87,6 +88,8 @@ jobs:
           su tester -c "tests/session ${{ matrix.kind }} tests/every-desktop $PWD/bin/skydive-linux ${{ matrix.way }} ${{ matrix.flags }}"
           su tester -c "tests/session ${{ matrix.kind }} tests/whole-program $PWD/bin/skydive-linux"
           su tester -c "tests/session ${{ matrix.kind }} tests/mcp-visible $PWD/bin/skydive-linux"
+          # What is typed into a terminal is asked about.
+          [ "${{ matrix.kind }}" != sway ] || su tester -c "TERMINAL=1 tests/session sway tests/whole-program $PWD/bin/skydive-linux"
           # Layers, X11 with a compositor and X11 without one.
           case "${{ matrix.kind }}" in sway | muffin | openbox) su tester -c "tests/session ${{ matrix.kind }} tests/states $PWD/bin/skydive-linux" ;; esac
 
