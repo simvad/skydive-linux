@@ -4,14 +4,12 @@
 
 use crate::{
     at::*,
-    commands::{norm, Reply},
+    commands::norm,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
-    ffi::{CStr, CString},
-    io::{Read, Write},
+    ffi::CStr,
     process::{Command, Stdio},
     ptr::null_mut,
     time::{Duration, Instant},
@@ -103,11 +101,11 @@ impl UiTreeSnapshot {
         if self.app.is_empty() && self.elements.is_empty() && self.others.is_empty() {
             return String::new();
         }
-        let mut out = format!("Aktif Uygulama: {} | Pencere: {}\n", self.app, self.window);
+        let mut out = format!("Active app: {} | Window: {}\n", self.app, self.window);
         for el in &self.elements {
             let (x, y) = (el.x + el.w / 2, el.y + el.h / 2);
             let place = match screen {
-                _ if el.w == 0 => "yeri görüntüde".into(),
+                _ if el.w == 0 => "place: see the picture".into(),
                 Some((left, top, w, h)) if w > 0 && h > 0 => {
                     let at = |v: i32, from: i32, size: u32| (v - from) as f64 * 1000.0 / size as f64;
                     let (x, y) = (at(x, left, w), at(y, top, h));
@@ -118,88 +116,14 @@ impl UiTreeSnapshot {
                 }
                 _ => format!("{x}px,{y}px"),
             };
-            let note = if el.secret { " (şifre alanı)" } else if el.focused { " (odakta)" } else { "" };
+            let note = if el.secret { " (password field)" } else if el.focused { " (focused)" } else { "" };
             out.push_str(&format!("- [{}] \"{}\" @ {place}{note}\n", el.role, el.name));
         }
         if !self.others.is_empty() {
-            out.push_str(&format!("Diğer açık pencereler: {}\n", self.others.join(" · ")));
+            out.push_str(&format!("Other open windows: {}\n", self.others.join(" · ")));
         }
         out
     }
-}
-
-#[derive(Clone, Debug)]
-pub struct Target {
-    spec: Value,
-    identity: Value,
-}
-
-impl Target {
-    pub fn label(&self) -> String {
-        let s = |i: usize| self.spec[i].as_str().unwrap_or("");
-        format!(
-            "{} › {} › {}\n{}",
-            s(0),
-            self.identity[1].as_str().unwrap_or(""),
-            s(1),
-            if s(2).is_empty() {
-                "Düğmeye bas".into()
-            } else {
-                format!("Yaz • {}", s(2))
-            }
-        )
-    }
-    pub fn apply(&self) -> Reply {
-        query(&self.spec, &self.identity)?;
-        Ok("Uygulama işlemi kabul etti.".into())
-    }
-}
-
-pub fn parse(t: &str) -> Result<Option<Target>, String> {
-    let Some((app, tail)) = t.trim().trim_end_matches('.').split_once(" içinde ") else {
-        return Ok(None);
-    };
-    let (name, text) = if let Some(name) = tail
-        .strip_suffix(" düğmesine bas")
-        .or_else(|| tail.strip_suffix(" düğmesine tıkla"))
-    {
-        (name, "")
-    } else if let Some((n, v)) = tail
-        .strip_suffix(" yaz")
-        .and_then(|t| t.split_once(" alanına "))
-    {
-        (n, v)
-    } else {
-        return Ok(None);
-    };
-    if [app, name].iter().any(|s| s.trim().is_empty())
-        || t.chars().count() > 160
-        || t.chars().any(char::is_control)
-    {
-        return Err("Daha kısa bir hedef seçin.".into());
-    }
-    let spec = json!([app, name, text]);
-    let identity = query(&spec, &Value::Null)?;
-    Ok(Some(Target { spec, identity }))
-}
-
-fn query(spec: &Value, id: &Value) -> Result<Value, String> {
-    let mut proc = Command::new("timeout")
-        .args(["8s"])
-        .arg(std::env::current_exe().unwrap())
-        .arg("--access-worker")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    proc.stdin
-        .take()
-        .unwrap()
-        .write_all(json!([spec, id]).to_string().as_bytes())
-        .map_err(|e| e.to_string())?;
-    let output = proc.wait_with_output().map_err(|e| e.to_string())?;
-    serde_json::from_slice(&output.stdout)
-        .map_err(|_| "Tek ve görünür hedef bulunamadı veya hedef değişti.".into())
 }
 
 pub fn inspect_active_ui() -> Option<UiTreeSnapshot> {
@@ -282,12 +206,11 @@ unsafe fn name_at_once(app: *mut AtspiAccessible) -> Option<String> {
 
 /// Whether a field of this name is for what nobody else may read.
 fn names_a_secret(name: &str) -> bool {
-    // The small letter of "İ" is two signs.
-    let name = name.to_lowercase().replace("i\u{307}", "i");
+    let name = name.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
-    let is_search = has(&["search", "filter", "find", "filtre"]) || name.split(|c: char| !c.is_alphanumeric()).any(|w| w == "ara");
+    let is_search = has(&["search", "filter", "find", "søg"]);
     !is_search
-        && (has(&["password", "passwd", "passphrase", "passcode", "passwort", "contraseña", "mot de passe", "şifre", "parola", "security code", "güvenlik kodu", "api key", "secret key", "private key", "recovery key", "kurtarma anahtarı"])
+        && (has(&["password", "passwd", "passphrase", "passcode", "adgangskode", "kodeord", "passwort", "lösenord", "contraseña", "mot de passe", "şifre", "parola", "security code", "api key", "secret key", "private key", "recovery key"])
             || name.split(|c: char| !c.is_alphanumeric()).any(|w| matches!(w, "pin" | "cvv" | "cvc")))
 }
 
@@ -550,157 +473,23 @@ unsafe fn inspect_tree(wanted: Option<(i32, String)>, origin: Option<(i32, i32)>
     Some((UiTreeSnapshot { others: Vec::new(), app: target_app, window: target_window, elements }, pressed))
 }
 
-pub fn worker() {
-    let mut buf = String::new();
-    let _ = std::io::stdin().take(4096).read_to_string(&mut buf);
-    if let Ok(input) = serde_json::from_str::<Value>(&buf) {
-        if let Some(v) = unsafe { resolve(&input) } {
-            println!("{v}")
-        }
-    }
-}
-
-// libatspi returns owned references. They all expire with the bounded helper.
-// Rewalk the accessibility tree before every action and compare object identity.
-unsafe fn resolve(input: &Value) -> Option<Value> {
-    let app = input[0][0].as_str()?;
-    let name = input[0][1].as_str()?;
-    let text = input[0][2].as_str()?;
-    if norm(app) == "skydive linux" || name.is_empty() || app.is_empty() {
-        return None;
-    }
-    atspi_init();
-    atspi_set_timeout(400, 900);
-    let root = atspi_get_desktop(0);
-    if root.is_null() {
-        return None;
-    }
-    let start = Instant::now();
-    let mut todo = vec![(root, 0, String::new())];
-    let mut seen = 0;
-    let mut found = None;
-    while let Some((node, depth, mut title)) = todo.pop() {
-        seen += 1;
-        if seen > 1200 || start.elapsed().as_secs() > 5 {
-            return None;
-        }
-        if node.is_null() {
-            continue;
-        }
-        let label = read_c_string(atspi_accessible_get_name(node, null_mut()));
-        if depth == 1 && norm(&label) != norm(app) {
-            continue;
-        }
-        if depth == 2 {
-            title = label.clone()
-        }
-        if depth >= 2 {
-            let states = atspi_accessible_get_state_set(node);
-            if states.is_null()
-                || atspi_state_set_contains(states, AtspiStateType_ATSPI_STATE_SHOWING) == 0
-            {
-                continue;
-            }
-            if norm(&label) == norm(name)
-                && atspi_state_set_contains(states, AtspiStateType_ATSPI_STATE_ENABLED) != 0
-            {
-                let role = atspi_accessible_get_role(node, null_mut());
-                let mut idx = None;
-                if text.is_empty() && role == AtspiRole_ATSPI_ROLE_PUSH_BUTTON {
-                    let a = atspi_accessible_get_action_iface(node);
-                    if !a.is_null() {
-                        idx = (0..atspi_action_get_n_actions(a, null_mut())).find(|&i| {
-                            matches!(
-                                read_c_string(atspi_action_get_action_name(a, i, null_mut()))
-                                    .as_str(),
-                                "press" | "activate" | "click"
-                            )
-                        })
-                    }
-                } else if !text.is_empty()
-                    && [AtspiRole_ATSPI_ROLE_ENTRY, AtspiRole_ATSPI_ROLE_TEXT].contains(&role)
-                    && atspi_state_set_contains(states, AtspiStateType_ATSPI_STATE_EDITABLE) != 0
-                {
-                    let t = atspi_accessible_get_text_iface(node);
-                    if !t.is_null()
-                        && !atspi_accessible_get_editable_text_iface(node).is_null()
-                        && atspi_text_get_character_count(t, null_mut()) == 0
-                    {
-                        idx = Some(-1)
-                    }
-                }
-                if let Some(i) = idx {
-                    let path = read_c_string((*node).parent.path);
-                    if found.is_some() || path.is_empty() {
-                        return None;
-                    }
-                    found = Some((
-                        node,
-                        i,
-                        json!([
-                            atspi_accessible_get_process_id(node, null_mut()),
-                            title,
-                            label,
-                            path,
-                            i
-                        ]),
-                    ));
-                }
-            }
-        }
-        let count = atspi_accessible_get_child_count(node, null_mut());
-        if count > 1200 || todo.len() + count.max(0) as usize > 1200 {
-            return None;
-        }
-        for i in 0..count {
-            todo.push((
-                atspi_accessible_get_child_at_index(node, i, null_mut()),
-                depth + 1,
-                title.clone(),
-            ))
-        }
-    }
-    let (node, i, id) = found?;
-    if !input[1].is_null() {
-        if id != input[1] {
-            return None;
-        }
-        let ok = if i < 0 {
-            let s = CString::new(text).ok()?;
-            atspi_editable_text_insert_text(
-                atspi_accessible_get_editable_text_iface(node),
-                0,
-                s.as_ptr(),
-                text.len() as i32,
-                null_mut(),
-            )
-        } else {
-            atspi_action_do_action(atspi_accessible_get_action_iface(node), i, null_mut())
-        };
-        if ok == 0 {
-            return None;
-        }
-    }
-    Some(id)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn a_password_that_is_shown_is_known_by_its_name() {
-        for name in ["Password", "Confirm password", "Şifre", "ŞİFRENİZ", "Parola (yeniden)", "PIN", "Card CVV", "OpenAI API key"] {
+        for name in ["Password", "Confirm password", "Adgangskode", "ADGANGSKODE (igen)", "Mot de passe", "PIN", "Card CVV", "OpenAI API key"] {
             assert!(names_a_secret(name), "{name}");
         }
-        for name in ["", "E-mail", "Shipping address", "Opinion", "Search passwords", "Şifrelerde ara", "Mesaj"] {
+        for name in ["", "E-mail", "Shipping address", "Opinion", "Search passwords", "Søg i adgangskoder", "Message"] {
             assert!(!names_a_secret(name), "{name}");
         }
     }
 
     #[test]
     fn a_password_nobody_can_place_takes_the_whole_picture() {
-        let field = |secret| UiElement { role: "text".into(), name: "Kod".into(), x: 10, y: 10, w: 80, h: 30, secret, focused: false };
+        let field = |secret| UiElement { role: "text".into(), name: "Code".into(), x: 10, y: 10, w: 80, h: 30, secret, focused: false };
         let tree = |secret| UiTreeSnapshot { app: "a".into(), window: "b".into(), elements: vec![field(secret)], others: Vec::new() };
         assert!(!tree(true).hides_nowhere());
         assert!(tree(true).without_places().hides_nowhere());

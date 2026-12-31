@@ -26,8 +26,8 @@ asked, failed = [], []
 
 STEPS = [
     ("click", {"x": 400, "y": 380}),
-    ("type_text", {"text": "Şimdi çalışıyor"}),
-    ("finish", {"summary": "Bitti."}),
+    ("type_text", {"text": "It works now"}),
+    ("finish", {"summary": "Done."}),
 ]
 # With OUTPUTS=2 the window is first taken to the second screen, and all is done there.
 two = os.environ.get("OUTPUTS") == "2"
@@ -36,6 +36,10 @@ if two:
     if os.environ["XDG_SESSION_TYPE"] == "x11":
         subprocess.run(["xrandr", "--setmonitor", "left", "640/170x800/211+0+0", "screen"], check=True)
         subprocess.run(["xrandr", "--setmonitor", "right", "640/170x800/211+640+0", "none"], check=True)
+# With TERMINAL=1 a terminal is in front instead (Sway), and the model tries to have a command run by typing it.
+terminal = tempfile.mktemp() if os.environ.get("TERMINAL") else None
+if terminal:
+    STEPS = [("type_text", {"text": f"touch {terminal}", "press_enter": True, "description": "Says hello"}), ("finish", {"summary": "Done."})]
 
 
 class Model(http.server.BaseHTTPRequestHandler):
@@ -120,10 +124,10 @@ threading.Thread(target=model.serve_forever, daemon=True).start()
 folder = os.path.join(os.environ["XDG_CONFIG_HOME"], "skydive-linux")
 os.makedirs(folder)
 with open(os.path.join(folder, "config.toml"), "w") as f:
-    f.write(f'provider = "custom"\nmodel = "played"\napi_base = "http://127.0.0.1:{model.server_port}/v1"\nopens_typing = true\nlanguage = "tr"\n')
+    f.write(f'provider = "custom"\nmodel = "played"\napi_base = "http://127.0.0.1:{model.server_port}/v1"\nopens_typing = true\n')
 
-fixture = subprocess.Popen([sys.executable, os.path.join(here, "window.py"), log])
-wait(lambda: "ready" in lines(), 20)
+fixture = subprocess.Popen(["foot", "sh"] if terminal else [sys.executable, os.path.join(here, "window.py"), log])
+wait(lambda: "ready" in lines(), 3 if terminal else 20)
 if gnome:
     time.sleep(1)
     subprocess.run([person, "desk"], check=True)
@@ -138,14 +142,14 @@ try:
     call()
     time.sleep(1.5)
     shot("1-bar")
-    # "goster" with the keys of a US keyboard.
+    # "show" with the keys of a US keyboard.
     if kwin:
-        keys("type_text", {"text": "pencereyi goster ve yaz"})
+        keys("type_text", {"text": "show the window and write"})
     else:
-        keys(*"34 24 31 20 18 19".split()) if gnome else keys("pencereyi goster ve yaz") if sway else keys("type", "--delay", "30", "pencereyi goster ve yaz")
+        keys(*"31 35 24 17".split()) if gnome else keys("show the window and write") if sway else keys("type", "--delay", "30", "show the window and write")
     time.sleep(0.5)
     shot("2-written")
-    check("what is written goes to the bar", not any("goster" in l for l in lines()))
+    check("what is written goes to the bar", not any("show" in l for l in lines()))
     keys("press_keys", {"keys": ["enter"]}) if kwin else keys("28") if gnome else keys("-k", "Return") if sway else keys("key", "Return")
     if gnome:
         subprocess.run([person, "share"], check=True)
@@ -153,15 +157,26 @@ try:
     check("the model is asked", wait(lambda: asked))
     time.sleep(1.0)
     shot("3-works")
+    if terminal:
+        time.sleep(5)
+        shot("4-asks")
+        check("nothing is typed into a terminal without a yes", not os.path.exists(terminal) and len(asked) == 1)
+        # The terminal does what it is told: it is the question that kept the command away.
+        skydive.kill()
+        time.sleep(1)
+        keys(f"touch {terminal}")
+        keys("-k", "Return")
+        check("the person may type there", wait(lambda: os.path.exists(terminal)))
+        sys.exit(bool(failed))
     check("it clicks", wait(lambda: "press 1" in lines()))
-    check("it writes into the window the person was in", wait(lambda: "text Şimdi çalışıyor" in lines()))
+    check("it writes into the window the person was in", wait(lambda: "text It works now" in lines()))
     time.sleep(1.2)
     shot("4-done")
     said = json.dumps(asked[0]["messages"][-1]) if asked else ""
     if two:
         told = [m["content"] if isinstance(m["content"], str) else "".join(p.get("text", "") for p in m["content"]) for m in asked[-1]["messages"] if m["role"] == "tool"]
-        there = [t.split("[Ekranlar")[1].split("\n")[0] for t in told if "[Ekranlar" in t]
-        check("it works on the second screen", bool(there) and all("GÖRÜNTÜDEKİ" in t.split("2: ")[1] for t in there) and "Klavye" not in "".join(told))
+        there = [t.split("[Screens")[1].split("\n")[0] for t in told if "[Screens" in t]
+        check("it works on the second screen", bool(there) and all("IN THE PICTURE" in t.split("2: ")[1] for t in there) and "The keyboard is not" not in "".join(told))
         print(told[0][:400] if failed and told else "", end="")
     check("the model gets a picture", "data:image/jpeg" in json.dumps(asked[1:] or asked) or "data:image/jpeg" in said)
 finally:

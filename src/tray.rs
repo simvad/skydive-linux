@@ -14,7 +14,6 @@ pub enum Order {
 /// What its words depend on.
 #[derive(Clone, PartialEq)]
 pub struct Look {
-    pub is_turkish: bool,
     pub shortcut: String,
 }
 
@@ -42,19 +41,18 @@ impl ksni::Tray for Tray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        let item = |turkish: &str, english: &str, order: Order| {
-            let label = if self.look.is_turkish { turkish } else { english }.to_owned();
-            StandardItem { label, activate: Box::new(move |tray: &mut Self, _| (tray.tell)(order)), ..Default::default() }.into()
+        let item = |label: &str, order: Order| {
+            StandardItem { label: label.into(), activate: Box::new(move |tray: &mut Self, _| (tray.tell)(order)), ..Default::default() }.into()
         };
         let keys = &self.look.shortcut;
         vec![
-            item(&format!("Şimdi konuş  ({keys})"), &format!("Speak now  ({keys})"), Order::Talk),
+            item(&format!("Speak now  ({keys})"), Order::Talk),
             MenuItem::Separator,
-            item("Ayarlar…", "Settings…", Order::Settings),
-            item("Karşılama rehberi…", "Welcome guide…", Order::Welcome),
+            item("Settings…", Order::Settings),
+            item("Welcome guide…", Order::Welcome),
             MenuItem::Separator,
-            item("Durdur", "Stop agent", Order::Stop),
-            item("Skydive'dan çık", "Quit Skydive", Order::Quit),
+            item("Stop agent", Order::Stop),
+            item("Quit Skydive", Order::Quit),
         ]
     }
 }

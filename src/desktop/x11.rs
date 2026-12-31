@@ -29,7 +29,7 @@ x11rb::atom_manager! {
     }
 }
 
-const CANNOT: &str = "Bu pencere yöneticisi bunu yapamıyor.";
+const CANNOT: &str = "This window manager cannot do that.";
 const EVERYWHERE: u32 = u32::MAX;
 const CAPS_LOCK: u16 = 2;
 /// `XK_ISO_Level3_Shift`, the AltGr of most layouts.
@@ -91,7 +91,7 @@ impl Keys {
 
 impl Link {
     fn new() -> Result<Self, String> {
-        let (x, number) = RustConnection::connect(None).map_err(|e| format!("X11 bağlantısı yok: {e}"))?;
+        let (x, number) = RustConnection::connect(None).map_err(|e| format!("No connection to X11: {e}"))?;
         let root = x.setup().roots[number].root;
         let atoms = Atoms::new(&x).map_err(say)?.reply().map_err(say)?;
         Ok(Self { x, root, atoms })
@@ -226,7 +226,7 @@ impl Link {
         let setup = self.x.setup();
         let bits = setup.pixmap_formats.iter().find(|f| f.depth == picture.depth).map_or(0, |f| f.bits_per_pixel);
         let colours = setup.roots.iter().flat_map(|r| &r.allowed_depths).flat_map(|d| &d.visuals).find(|v| v.visual_id == picture.visual);
-        let Some(colours) = colours.filter(|_| bits == 32) else { return Err(format!("Ekranın renk derinliği desteklenmiyor: {}", picture.depth)) };
+        let Some(colours) = colours.filter(|_| bits == 32) else { return Err(format!("The colour depth of the screen is not supported: {}", picture.depth)) };
         let most_first = setup.image_byte_order == xproto::ImageOrder::MSB_FIRST;
         // The eight highest bits of each colour, wherever they are: a screen may have ten.
         let part = |pixel: u32, mask: u32| ((pixel & mask) as u64 * 255 / mask.max(1) as u64) as u8;
@@ -283,7 +283,7 @@ impl Link {
     fn half(&self, window: &Window, id: u32, right: bool) -> Done {
         let desktop = self.desktop()?;
         let (x, y) = (window.frame.0 + window.frame.2 / 2.0, window.frame.1 + window.frame.3 / 2.0);
-        let screen = desktop.screens.iter().find(|s| s.frame.holds(x, y)).or(desktop.screens.first()).ok_or("Ekran bulunamadı.")?.frame;
+        let screen = desktop.screens.iter().find(|s| s.frame.holds(x, y)).or(desktop.screens.first()).ok_or("No screen was found.")?.frame;
         let area = match self.numbers(self.root, self.atoms._NET_WORKAREA)[..] {
             [x, y, w, h, ..] => inside(screen, Frame(x as i32 as f64, y as i32 as f64, w as f64, h as f64)),
             _ => screen,
@@ -317,7 +317,7 @@ impl Link {
     fn work(&self, work: &str, window: Option<&Window>) -> Done {
         let a = &self.atoms;
         let front = || {
-            let window = window.ok_or("Açık pencere yok.")?;
+            let window = window.ok_or("There is no open window.")?;
             window.id.parse::<u32>().map(|id| (window, id)).map_err(say)
         };
         match work {
@@ -346,12 +346,12 @@ impl Link {
                 let count = self.number(self.root, a._NET_NUMBER_OF_DESKTOPS).unwrap_or(1);
                 let now = self.number(self.root, a._NET_CURRENT_DESKTOP).unwrap_or(0);
                 if count < 2 {
-                    return Err("Başka çalışma alanı yok.".into());
+                    return Err("There is no other workspace.".into());
                 }
                 let to = if work == "next" { (now + 1) % count } else { (now + count - 1) % count };
                 self.ask(self.root, a._NET_CURRENT_DESKTOP, [to, 0, 0, 0, 0])
             }
-            _ => Err("Bu komut bu masaüstünde yok.".into()),
+            _ => Err("This desktop does not have that command.".into()),
         }
     }
 }
@@ -437,11 +437,11 @@ impl Ground for X11 {
                     .or_else(|| keys::x11_keysym(name).and_then(|s| map.key(s as u32)).map(|k| vec![k as u32]))
                     // The keys of X11 are those of the kernel, eight further on.
                     .or_else(|| keys::evdev_keycode(name).map(|k| vec![k as u32 + 8]))
-                    .ok_or_else(|| format!("Klavyede böyle bir tuş yok: {name}"))?;
+                    .ok_or_else(|| format!("There is no such key on the keyboard: {name}"))?;
                 all.extend(own.into_iter().filter(|k| !all.contains(k)).collect::<Vec<_>>());
             }
             if all.is_empty() {
-                return Err("Tuş belirtilmedi.".into());
+                return Err("No key was given.".into());
             }
             l.strike(&all)
         })

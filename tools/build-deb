@@ -17,7 +17,7 @@ Maintainer: ${DEB_MAINTAINER:-Skydive Linux Contributors <maintainers@example.in
 Section: utils
 Priority: optional
 Installed-Size: $(du -sk "$stage/usr" | cut -f1)
-Depends: libgtk-3-0t64, libgtk-layer-shell0, libwebkit2gtk-4.1-0, libatspi2.0-0t64, at-spi2-core, librsvg2-common, libxkbcommon0, pulseaudio-utils, libstdc++6, libgomp1, libc6 (>= 2.38), libvulkan1, libwayland-client0
+Depends: libgtk-3-0t64, libgtk-layer-shell0, libwebkit2gtk-4.1-0, libatspi2.0-0t64, at-spi2-core, librsvg2-common, libxkbcommon0, pulseaudio-utils, libstdc++6, libgomp1, libc6 (>= 2.38), libwayland-client0
 Recommends: gstreamer1.0-pipewire, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-tools, speech-dispatcher, speech-dispatcher-espeak-ng
 Description: tell your desktop what to do, by voice or by typing
  Skydive sees the screen, clicks, types and answers. Speech is written down

@@ -92,7 +92,7 @@ fn run_doctor() -> Result<(), String> {
     });
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
     if !model || !parec {
-        return Err("Ses paketi (Whisper modeli veya parec) eksik.".into());
+        return Err("The voice is incomplete: the speech model or parec is missing.".into());
     }
     Ok(())
 }
@@ -143,7 +143,6 @@ fn launch_gui(kind: ui::Kind) {
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
-        Some("--access-worker") => access::worker(),
         Some("--inspect-ui") => access::inspect_worker(&args.collect::<Vec<_>>()),
         Some("--mcp") => mcp::run_stdio()?,
         // Only started by the one above.
@@ -174,14 +173,14 @@ fn run() -> Result<(), String> {
             let cfg = config::Config::load();
             for f in args {
                 let t = std::time::Instant::now();
-                let s = m.infer(&voice::wav(&f)?, false, &cfg.language, &cfg.expected_words())?;
+                let s = m.infer(&voice::wav(&f)?, false, &cfg.expected_words())?;
                 println!("{s}");
                 eprintln!("decode {:?}", t.elapsed());
             }
         }
         Some(_) => {
             return Err(
-                "skydive-linux [--quiet | --talk | --stop | --demo | --settings | --mcp | --doctor | --version | --plan METİN | --wav DOSYA…]"
+                "skydive-linux [--quiet | --talk | --stop | --demo | --settings | --mcp | --doctor | --version | --plan TEXT | --wav FILE…]"
                     .into(),
             );
         }
@@ -200,42 +199,6 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn turkish_commands() {
-        for t in [
-            "HESAP MAKİNESİNİ AÇ.",
-            "Firefox’u aç!",
-            "Dosyaları aç",
-            "Saat kaç?",
-        ] {
-            assert_eq!(commands::plan(t).unwrap().len(), 1);
-        }
-    }
-
-    #[test]
-    fn sequence_commands() {
-        assert_eq!(
-            commands::plan("Dosyaları aç ve sonra saat kaç")
-                .unwrap()
-                .len(),
-            2
-        );
-    }
-
-    #[test]
-    fn reject_unsafe_commands() {
-        for t in [
-            "",
-            "Dosyaları aç ve sil",
-            "Firefox aç; ls",
-            "Sesi %101 yap",
-            "sesi %-1 yap",
-            "Sesi kapat ve sesi aç ve sesi aç ve sesi aç ve sesi aç ve saat kaç",
-        ] {
-            assert!(commands::plan(t).is_err());
-        }
-    }
 
     #[test]
     fn audio_format_rejects_non_wav() {

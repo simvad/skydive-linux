@@ -12,17 +12,22 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const MODEL: &str = "ggml-large-v3-turbo-q5_0.bin";
+/// The speech model, named with its checksum in one place for the program and the scripts. It knows only English.
+const MODEL: &str = include_str!("../speech-model.sha256");
 const SAMPLE_RATE: usize = 16_000;
 const CHUNK_SAMPLES: usize = 640; // 40 ms
 const PRE_ROLL_SAMPLES: usize = 8_000; // 500 ms
 const MAX_SAMPLES: usize = 480_000; // 30 s
 const MIN_SAMPLES: usize = 3_200; // 200 ms
 
+pub fn model() -> &'static str {
+    MODEL.split_whitespace().nth(1).expect("a checksum and a name")
+}
+
 pub fn path() -> std::path::PathBuf {
     std::env::var_os("SKYDIVE_LINUX_MODEL")
         .map(Into::into)
-        .unwrap_or_else(|| crate::runtime().join(MODEL))
+        .unwrap_or_else(|| crate::runtime().join(model()))
 }
 
 /// 1st-order ~80 Hz high-pass filter to remove sub-bass desk rumble & mic hum.
@@ -47,10 +52,10 @@ pub fn high_pass_80hz(samples: &[i16]) -> Vec<f32> {
     out
 }
 
-/// Clean linear 99.5th-percentile peak normalization preserving Turkish plosives & sibilants without tanh distortion.
+/// Clean linear 99.5th-percentile peak normalization without tanh distortion.
 pub fn normalize_audio(raw: &[i16]) -> Result<Vec<f32>, String> {
     if raw.len() < MIN_SAMPLES || raw.len() > MAX_SAMPLES {
-        return Err("0,2–30 saniye arasında konuşun.".into());
+        return Err("Speak for 0.2 to 30 seconds.".into());
     }
     let hp = high_pass_80hz(raw);
     let mut abs_vals: Vec<f32> = hp.iter().map(|v| v.abs()).collect();
@@ -58,7 +63,7 @@ pub fn normalize_audio(raw: &[i16]) -> Result<Vec<f32>, String> {
     let idx = ((abs_vals.len() - 1) * 995) / 1000;
     let p995 = abs_vals[idx];
     if p995 < 0.008 {
-        return Err("Ses duyulmadı. Mikrofon girişini kontrol edin.".into());
+        return Err("No sound was heard. Check the microphone.".into());
     }
     let gain = (0.78 / p995).clamp(0.5, 6.0);
     let mut pcm = Vec::with_capacity(hp.len() + 12_000);
@@ -126,6 +131,14 @@ pub fn encode_wav(samples: &[i16]) -> Vec<u8> {
     buf
 }
 
+/// How much the encoder looks at, in 20 ms. It would always take 30 seconds, which is most of the work for a short request; much less
+/// than it was trained on makes it repeat itself.
+fn window(samples: usize) -> i32 {
+    const WHOLE: usize = 1500;
+    const LEAST: usize = 768;
+    (samples / (SAMPLE_RATE / 50) + 128).clamp(LEAST, WHOLE) as i32
+}
+
 pub struct Engine(*mut whisper_context);
 
 impl Drop for Engine {
@@ -137,27 +150,21 @@ impl Drop for Engine {
 impl Engine {
     pub fn load() -> Result<Self, String> {
         let file = CString::new(path().as_os_str().as_encoded_bytes())
-            .map_err(|_| "Model yolu geçersiz.")?;
+            .map_err(|_| "The path of the speech model is invalid.")?;
         unsafe {
             let mut p = whisper_context_default_params();
-            p.use_gpu = std::env::var_os("SKYDIVE_CPU").is_none();
-            p.flash_attn = std::env::var_os("SKYDIVE_FLASH_ATTN").is_some();
+            p.use_gpu = false;
             let ctx = whisper_init_from_file_with_params(file.as_ptr(), p);
             if ctx.is_null() {
-                return Err("Whisper modeli yüklenemedi.".into());
+                return Err("Could not load the speech model.".into());
             }
             Ok(Self(ctx))
         }
     }
 
     /// `hint`: words it may expect.
-    pub fn infer(&mut self, raw: &[i16], partial: bool, lang: &str, hint: &str) -> Result<String, String> {
+    pub fn infer(&mut self, raw: &[i16], partial: bool, hint: &str) -> Result<String, String> {
         let pcm = normalize_audio(raw)?;
-        let lang_cstr = match lang.trim().to_ascii_lowercase().as_str() {
-            "en" => Some(CString::new("en").unwrap()),
-            "auto" | "" => None,
-            _ => Some(CString::new("tr").unwrap()),
-        };
         let hint = CString::new(hint.replace('\0', "")).unwrap_or_default();
         unsafe {
             let mut p = whisper_full_default_params(if partial { 0 } else { 1 });
@@ -167,10 +174,8 @@ impl Engine {
             p.print_progress = false;
             p.print_realtime = false;
             p.print_timestamps = false;
-            p.language = lang_cstr
-                .as_ref()
-                .map(|c| c.as_ptr())
-                .unwrap_or(std::ptr::null());
+            p.language = c"en".as_ptr();
+            p.audio_ctx = window(pcm.len());
             p.temperature = 0.0;
             p.temperature_inc = 0.2;
             p.greedy.best_of = 1;
@@ -179,7 +184,7 @@ impl Engine {
             p.suppress_nst = true;
             p.initial_prompt = if hint.is_empty() { std::ptr::null() } else { hint.as_ptr() };
             if whisper_full(self.0, p, pcm.as_ptr(), pcm.len() as i32) != 0 {
-                return Err("Ses çözümlenemedi.".into());
+                return Err("Could not decode the sound.".into());
             }
             let mut text = String::new();
             for i in 0..whisper_full_n_segments(self.0) {
@@ -190,7 +195,7 @@ impl Engine {
             }
             let cleaned = text.trim().to_owned();
             if cleaned.is_empty() || cleaned.chars().count() > 2000 {
-                return Err("Konuşma anlaşılamadı.".into());
+                return Err("No words were understood.".into());
             }
             Ok(cleaned)
         }
@@ -213,19 +218,12 @@ impl Out {
 /// Of 40 ms: the person has finished. What comes after a longer pause changes the request that already began.
 const QUIET_CHUNKS: usize = 19;
 
-/// A word as short as “dur” is heard as anything, unless it is waited for. Those that agree are left out: a noise must not become one.
-fn stopping_words(language: &str) -> &'static str {
-    match language {
-        "tr" => " Dur. Durdur. İptal.",
-        "en" => " Stop. Cancel.",
-        _ => "",
-    }
-}
+/// A word as short as “stop” is heard as anything, unless it is waited for. Those that agree are left out: a noise must not become one.
+const STOPPING_WORDS: &str = " Stop. Cancel.";
 
 /// How the recognizer listens, as chosen in Settings.
 #[derive(Clone, Default)]
 pub struct Speech {
-    pub language: String,
     /// Names it would write wrong.
     pub words: String,
     /// Stays in memory.
@@ -280,7 +278,7 @@ pub fn spawn_worker(out: Out, speech: Arc<RwLock<Speech>>) -> Sender<VoiceChunk>
                 let first = match rx.recv_timeout(IDLE_UNLOAD) {
                     Ok(first) => first,
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        // More than half a gigabyte is not kept for someone who does not speak.
+                        // Its memory is not kept for someone who does not speak.
                         if !speech.read().is_ok_and(|s| s.kept) {
                             model = Err(String::new());
                         }
@@ -291,7 +289,7 @@ pub fn spawn_worker(out: Out, speech: Arc<RwLock<Speech>>) -> Sender<VoiceChunk>
                 if model.is_err() && !(first.direct_audio_only) {
                     model = Engine::load();
                     if let Ok(engine) = &mut model {
-                        let _ = engine.infer(&[220; 4_800], true, "tr", "");
+                        let _ = engine.infer(&[220; 4_800], true, "");
                     }
                 }
                 if first.samples.is_empty() && !first.final_chunk {
@@ -309,9 +307,9 @@ pub fn spawn_worker(out: Out, speech: Arc<RwLock<Speech>>) -> Sender<VoiceChunk>
                 if item.cancel.load(Ordering::Relaxed) {
                     continue;
                 }
-                let Speech { language, mut words, .. } = speech.read().map(|s| s.clone()).unwrap_or_default();
+                let Speech { mut words, .. } = speech.read().map(|s| s.clone()).unwrap_or_default();
                 if item.may_stop {
-                    words += stopping_words(&language);
+                    words += STOPPING_WORDS;
                 }
                 if item.final_chunk && item.direct_audio_only {
                     let wav_bytes = encode_wav(&item.samples);
@@ -325,7 +323,7 @@ pub fn spawn_worker(out: Out, speech: Arc<RwLock<Speech>>) -> Sender<VoiceChunk>
                 let reply = model
                     .as_mut()
                     .map_err(|s| s.clone())
-                    .and_then(|m| m.infer(&item.samples, !item.final_chunk, &language, &words));
+                    .and_then(|m| m.infer(&item.samples, !item.final_chunk, &words));
                 if item.final_chunk {
                     let wav_bytes = encode_wav(&item.samples);
                     out.send(VoiceEvent::Done {
@@ -367,7 +365,7 @@ pub fn listen(ear: Ear, out: Out, work: Sender<VoiceChunk>) {
             else {
                 out.send(VoiceEvent::Done {
                     id,
-                    transcript: Err("parec bulunamadı. PulseAudio / PipeWire-Pulse kurulu olmalı.".into()),
+                    transcript: Err("parec was not found. Install pulseaudio-utils.".into()),
                     wav_bytes: Vec::new(),
                 });
                 return;
@@ -476,7 +474,7 @@ pub fn listen(ear: Ear, out: Out, work: Sender<VoiceChunk>) {
             if audio.is_empty() {
                 out.send(VoiceEvent::Done {
                     id,
-                    transcript: Err("Mikrofon açılamadı.".into()),
+                    transcript: Err("Could not open the microphone.".into()),
                     wav_bytes: Vec::new(),
                 });
                 return;
@@ -502,7 +500,7 @@ pub fn wav(file: &str) -> Result<Vec<i16>, String> {
         .take(1_100_000)
         .read_to_end(&mut data)
         .map_err(|e| e.to_string())?;
-    let err = "16 kHz 16 bit mono WAV gerekli.";
+    let err = "A 16 kHz 16-bit mono WAV is needed.";
     if data.len() < 44 || &data[..4] != b"RIFF" || &data[8..12] != b"WAVE" {
         return Err(err.into());
     }
@@ -532,6 +530,14 @@ pub fn wav(file: &str) -> Result<Vec<i16>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_request_is_not_worked_on_as_half_a_minute() {
+        assert_eq!(window(SAMPLE_RATE * 3), 768);
+        assert_eq!(window(SAMPLE_RATE * 20), 1128);
+        assert_eq!(window(MAX_SAMPLES + 12_000), 1500);
+        assert!(model().ends_with(".bin") && MODEL.split_whitespace().next().is_some_and(|sum| sum.len() == 64));
+    }
 
     #[test]
     fn normalize_and_highpass_work() {

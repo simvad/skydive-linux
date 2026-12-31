@@ -266,7 +266,7 @@ try:
                 at = min(int(y * high / 1000), high - 1) * image.get_rowstride() + min(int(x * wide / 1000), wide - 1) * image.get_n_channels()
                 return max(pixels[at : at + 3])
 
-            fields = [l for l in text["text"].splitlines() if "(şifre alanı)" in l]
+            fields = [l for l in text["text"].splitlines() if "(password field)" in l]
             if len(fields) != 2:
                 return f"{len(fields)} fields: {text['text'][:500]}"
             if "yeri görüntüde" in fields[0]:

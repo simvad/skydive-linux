@@ -34,7 +34,7 @@ enum OnX11 {
 fn x11<T>(work: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>) -> Result<T, String> {
     static CLIPBOARD: OnceLock<Mutex<Option<arboard::Clipboard>>> = OnceLock::new();
     let mut clipboard = CLIPBOARD.get_or_init(Mutex::default).lock().map_err(|e| e.to_string())?;
-    let say = |e: arboard::Error| format!("Pano kullanılamadı: {e}");
+    let say = |e: arboard::Error| format!("Could not use the clipboard: {e}");
     if clipboard.is_none() {
         *clipboard = Some(arboard::Clipboard::new().map_err(say)?);
     }
@@ -74,7 +74,7 @@ fn read(kind: &str) -> Option<Vec<u8>> {
 
 fn put(sources: Vec<(String, Vec<u8>)>) -> Result<(), String> {
     let sources = sources.into_iter().map(|(kind, bytes)| MimeSource { source: Source::Bytes(bytes.into()), mime_type: MimeType::Specific(kind) });
-    Options::new().copy_multi(sources.collect()).map_err(|e| format!("Pano kullanılamadı: {e}"))
+    Options::new().copy_multi(sources.collect()).map_err(|e| format!("Could not use the clipboard: {e}"))
 }
 
 pub fn lend(text: &str) -> Result<Lent, String> {

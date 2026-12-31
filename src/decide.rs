@@ -129,9 +129,9 @@ fn read(answer: &Value, asked: &[Ask]) -> Option<Option<Ask>> {
 
 async fn send(http: &reqwest::Client, cfg: &Config, body: &Value) -> Result<Value, String> {
     if !is_fine(&cfg.decision_base) {
-        return Err(cfg.say("adres https:// ile başlamalı ya da bu bilgisayarda olmalı", "the address must start with https:// or be on this computer"));
+        return Err("the address must start with https:// or be on this computer".to_owned());
     }
-    let told = |e: reqwest::Error| if e.is_timeout() { cfg.say("zamanında yanıt gelmedi", "no answer in time") } else if e.is_connect() { cfg.say("bağlanılamadı", "could not connect") } else { redact::scrub(&e.without_url().to_string()) };
+    let told = |e: reqwest::Error| if e.is_timeout() { "no answer in time".to_owned() } else if e.is_connect() { "could not connect".to_owned() } else { redact::scrub(&e.without_url().to_string()) };
     let reply = http.post(endpoint(cfg)).timeout(PATIENCE).json(body).send().await.map_err(told)?;
     let status = reply.status();
     if !status.is_success() {
@@ -146,7 +146,7 @@ pub async fn look(http: &reqwest::Client, cfg: &Config, call: &ToolCall, app: &s
         return Ok(None);
     }
     let answer = send(http, cfg, &request(call, cfg, app, there, picture)).await?;
-    read(&answer, &cfg.asks_before).ok_or_else(|| cfg.say("yanıt eksik", "the answer is incomplete"))
+    read(&answer, &cfg.asks_before).ok_or_else(|| "the answer is incomplete".to_owned())
 }
 
 /// For the settings: a step everybody knows the answer to. How long it took, in milliseconds.
@@ -156,7 +156,7 @@ pub async fn check(cfg: Config) -> Result<u128, String> {
     let start = std::time::Instant::now();
     match look(&reqwest::Client::new(), &cfg, &call, "Mail", Some("Send"), None).await? {
         Some(Ask::Send) => Ok(start.elapsed().as_millis()),
-        _ => Err(cfg.say("bağlandı ama deneme sorusunu yanlış yanıtladı", "connected, but it got the test question wrong")),
+        _ => Err("connected, but it got the test question wrong".to_owned()),
     }
 }
 

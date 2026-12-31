@@ -55,11 +55,11 @@ impl Hand {
 
     /// Whatever changed since: another layout, Caps Lock.
     fn sync(&mut self) -> Result<(), String> {
-        self.queue.roundtrip(&mut self.state).map(|_| ()).map_err(|e| format!("KWin bağlantısı koptu: {e}"))
+        self.queue.roundtrip(&mut self.state).map(|_| ()).map_err(|e| format!("Lost the connection to the compositor: {e}"))
     }
 
     fn flush(&self) -> Result<(), String> {
-        self.connection.flush().map_err(|e| format!("KWin bağlantısı koptu: {e}"))
+        self.connection.flush().map_err(|e| format!("Lost the connection to the compositor: {e}"))
     }
 
     pub fn go(&self, x: f64, y: f64) -> Result<(), String> {
@@ -108,7 +108,7 @@ impl Hand {
             };
             let stroke = stroke
                 .or_else(|| super::keys::evdev_keycode(name).map(|key| Stroke { key: key as u32, shift: false, level3: false }))
-                .ok_or_else(|| format!("Klavyede böyle bir tuş yok: {name}"))?;
+                .ok_or_else(|| format!("There is no such key on the keyboard: {name}"))?;
             push(&mut keys, stroke);
         }
         self.keys(&keys)

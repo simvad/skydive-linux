@@ -10,7 +10,7 @@ bin="$HOME/.local/bin/skydive-linux"
 if [ "$force" -eq 0 ]; then
   for item in "$dest" "$menu" "$bin"; do
     if [ -e "$item" ] || [ -L "$item" ]; then
-      echo "Zaten mevcut: $item (--force ile güncelleyebilirsiniz)" >&2
+      echo "Already there: $item (--force updates it)" >&2
       exit 1
     fi
   done
@@ -21,12 +21,12 @@ mv -f "$dest/skydive-linux.new" "$dest/skydive-linux"
 rm -rf "$dest/assets" "$dest/licenses" "$dest/docs"
 cp -r assets licenses NOTICE LICENSE README.md docs "$dest/"
 if [ -f .runtime/libgtk-layer-shell.so.0 ]; then install -m644 .runtime/libgtk-layer-shell.so.0 "$dest/.runtime/"; fi
-if [ ! -f "$dest/.runtime/ggml-large-v3-turbo-q5_0.bin" ] || ! cmp -s .runtime/ggml-large-v3-turbo-q5_0.bin "$dest/.runtime/ggml-large-v3-turbo-q5_0.bin"; then
-  install -m644 .runtime/ggml-large-v3-turbo-q5_0.bin "$dest/.runtime/"
-fi
+read -r sha model < speech-model.sha256
+echo "$sha  .runtime/$model" | sha256sum -c -
+install -m644 ".runtime/$model" "$dest/.runtime/"
 ln -sf "$dest/skydive-linux" "$bin"
 # KWin lets the program use the mouse, the keyboard and the screen when Exec is its very path, without quotes.
-case "$dest" in *[!A-Za-z0-9/._-]*) echo "KWin izinleri için kurulum yolunda boşluk olmamalı: $dest" >&2; exit 1 ;; esac
+case "$dest" in *[!A-Za-z0-9/._-]*) echo "The path must have no spaces or special letters, for the permissions of KWin: $dest" >&2; exit 1 ;; esac
 desktop-file-install --dir="$(dirname "$menu")" --set-key=Exec --set-value="$dest/skydive-linux" --set-key=Icon --set-value="$dest/assets/icon.png" assets/skydive-linux.desktop
 install -Dm644 assets/icon.png "$HOME/.local/share/icons/hicolor/512x512/apps/skydive-linux.png"
 if command -v gtk-update-icon-cache >/dev/null; then gtk-update-icon-cache -q -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true; fi

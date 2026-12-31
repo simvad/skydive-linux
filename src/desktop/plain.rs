@@ -116,7 +116,7 @@ impl Plain {
     pub async fn free_desktop(&self) -> Result<Desktop, String> {
         let desktop = self.desktop().await?;
         if desktop.windows.iter().any(Window::asks_for_password) {
-            return Err("Sistem şifre soruyor. Bunu yalnız siz yanıtlayabilirsiniz.".into());
+            return Err("The system is asking for a password. Only you can answer that.".into());
         }
         let bus = self.0.bus.get_or_try_init(zbus::Connection::session).await;
         if let Ok(bus) = bus {
@@ -160,7 +160,7 @@ impl Plain {
         let front = self.free_desktop().await?.front().cloned();
         let title = front.as_ref().map(|w| w.title.clone()).unwrap_or_default();
         if front.is_none() && matches!(work, "close" | "minimize" | "maximize" | "halfLeft" | "halfRight") {
-            return Err("Açık pencere yok.".into());
+            return Err("There is no open window.".into());
         }
         self.on(move |g| g.work(work, front.as_ref())).await?;
         Ok(title)
@@ -169,7 +169,7 @@ impl Plain {
     /// The screen of the person and what its front window says is on it.
     pub async fn observe(&self, chosen: Option<&str>) -> Result<(CapturedFrame, Option<UiTreeSnapshot>, String), String> {
         let desktop = self.free_desktop().await?;
-        let (screen, front) = desktop.looked_at(chosen).ok_or("Ekran bulunamadı.")?;
+        let (screen, front) = desktop.looked_at(chosen).ok_or("No screen was found.")?;
         let (screen, front, screens) = (screen.clone(), front.cloned(), desktop.tell_screens(screen));
         let others = desktop.windows.iter().filter(|w| !w.focused && !w.is_own() && !w.title.is_empty() && w.kind == 0).take(12).map(|w| w.title.chars().take(60).collect()).collect();
         let known = UiTreeSnapshot {
@@ -320,11 +320,11 @@ impl Plain {
 
     pub async fn type_text(&self, text: &str, paste: bool) -> Done {
         let desktop = self.free_desktop().await?;
-        let front = desktop.front().ok_or("Yazılacak pencere yok.")?.clone();
+        let front = desktop.front().ok_or("There is no window to type in.")?.clone();
         let terminal = keys::is_terminal_app(&front.class);
         let tree = tokio::task::spawn_blocking(move || if has_place(&front) { access::inspect(front.pid, &front.title, origin(&front)) } else { access::inspect_active_ui() }).await.ok().flatten();
         if tree.iter().flat_map(|t| &t.elements).any(|e| e.secret && e.focused) {
-            return Err("Şifre alanına yazmam. Şifreyi siz girin.".into());
+            return Err("I do not type in password fields. Enter the password yourself.".into());
         }
         let (wanted, own) = (text.to_owned(), self.0.clone());
         if !paste {

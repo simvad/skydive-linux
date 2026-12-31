@@ -1,6 +1,8 @@
 //! What is done at once on this computer, without a model. Only what is certain: anything else is for the model.
-use crate::commands::{self, norm, Action};
+use crate::commands::{self, plain, Action};
 use gio::prelude::*;
+use regex::Regex;
+use std::sync::OnceLock;
 
 #[derive(Debug)]
 pub enum Job {
@@ -14,116 +16,77 @@ pub enum Job {
     Answer(String),
 }
 
-const SITES: &[(&str, &str, &str)] = &[
-    ("youtube", "YouTube", "https://www.youtube.com"),
-    ("google", "Google", "https://www.google.com"),
-    ("github", "GitHub", "https://github.com"),
-    ("gmail", "Gmail", "https://mail.google.com"),
-    ("twitter", "X", "https://x.com"),
-    ("instagram", "Instagram", "https://www.instagram.com"),
-    ("whatsapp", "WhatsApp", "https://web.whatsapp.com"),
-    ("reddit", "Reddit", "https://www.reddit.com"),
-    ("twitch", "Twitch", "https://www.twitch.tv"),
-    ("netflix", "Netflix", "https://www.netflix.com"),
-    ("chatgpt", "ChatGPT", "https://chatgpt.com"),
-    ("claude", "Claude", "https://claude.ai"),
-    ("vikipedi", "Vikipedi", "https://tr.wikipedia.org"),
-    ("wikipedia", "Wikipedia", "https://en.wikipedia.org"),
+/// How it is said, its name, its address, and where it searches.
+const SITES: &[(&str, &str, &str, Option<&str>)] = &[
+    ("youtube", "YouTube", "https://www.youtube.com", Some("https://www.youtube.com/results?search_query=")),
+    ("google", "Google", "https://www.google.com", Some("https://www.google.com/search?q=")),
+    ("duckduckgo", "DuckDuckGo", "https://duckduckgo.com", Some("https://duckduckgo.com/?q=")),
+    ("wikipedia", "Wikipedia", "https://en.wikipedia.org", Some("https://en.wikipedia.org/w/index.php?search=")),
+    ("github", "GitHub", "https://github.com", Some("https://github.com/search?q=")),
+    ("reddit", "Reddit", "https://www.reddit.com", Some("https://www.reddit.com/search/?q=")),
+    ("gmail", "Gmail", "https://mail.google.com", None),
+    ("twitter", "X", "https://x.com", None),
+    ("instagram", "Instagram", "https://www.instagram.com", None),
+    ("whatsapp", "WhatsApp", "https://web.whatsapp.com", None),
+    ("twitch", "Twitch", "https://www.twitch.tv", None),
+    ("netflix", "Netflix", "https://www.netflix.com", None),
+    ("chatgpt", "ChatGPT", "https://chatgpt.com", None),
+    ("claude", "Claude", "https://claude.ai", None),
 ];
 
-const SEARCHES: &[(&str, &str, &str)] = &[
-    ("youtube", "YouTube", "https://www.youtube.com/results?search_query="),
-    ("google", "Google", "https://www.google.com/search?q="),
-    ("github", "GitHub", "https://github.com/search?q="),
-    ("vikipedi", "Vikipedi", "https://tr.wikipedia.org/w/index.php?search="),
-    ("wikipedia", "Wikipedia", "https://en.wikipedia.org/w/index.php?search="),
-    ("amazon", "Amazon", "https://www.amazon.com.tr/s?k="),
-];
-
+/// The ways to say it, what the desktop calls it, and what is answered.
 const WINDOW: &[(&str, &str, &str)] = &[
-    ("pencereyi kucult|kucult|minimize|minimize the window", "minimize", "Pencere küçültüldü."),
-    ("pencereyi buyut|tam ekran yap|maximize|maximize the window", "maximize", "Pencere büyütüldü."),
-    ("pencereyi sola yasla|sola yasla|snap left", "halfLeft", "Pencere sola yaslandı."),
-    ("pencereyi saga yasla|saga yasla|snap right", "halfRight", "Pencere sağa yaslandı."),
-    ("masaustunu goster|show the desktop|show desktop", "showDesktop", "Masaüstü gösteriliyor."),
+    ("minimize|minimize window|minimize this window", "minimize", "Minimized the window."),
+    ("maximize|maximize window|maximize this window", "maximize", "Maximized the window."),
+    ("snap left|snap window left|move window left", "halfLeft", "Moved the window to the left."),
+    ("snap right|snap window right|move window right", "halfRight", "Moved the window to the right."),
+    ("show desktop", "showDesktop", "Showing the desktop."),
 ];
 
 const MEDIA: &[(&str, &str, &str)] = &[
-    ("muzigi durdur|videoyu durdur|sarkiyi durdur|duraklat|pause|pause the music", "Pause", "Duraklatıldı."),
-    ("muzigi devam ettir|videoyu devam ettir|sarkiyi devam ettir|devam ettir|muzigi baslat|resume|play the music", "Play", "Oynatılıyor."),
-    ("sonraki sarki|sonraki sarkiya gec|sarkiyi gec|next song|skip this song", "Next", "Sonraki parça."),
-    ("onceki sarki|onceki sarkiya don|previous song", "Previous", "Önceki parça."),
+    ("pause|pause music|pause video|stop music|stop video", "Pause", "Paused."),
+    ("play|play music|resume|resume music|resume video|continue music|continue video", "Play", "Playing."),
+    ("next song|next track|skip song|skip this song", "Next", "Next track."),
+    ("previous song|previous track|last song", "Previous", "Previous track."),
 ];
 
-/// Lower case and without the marks of Turkish, for comparing only.
-pub fn plain(text: &str) -> String {
-    norm(text).chars().map(|c| match c { 'ğ' => 'g', 'ü' => 'u', 'ş' => 's', 'ö' => 'o', 'ç' => 'c', c => c }).collect()
-}
-
+/// The request without the name and the politeness around it.
 fn without_courtesy(text: &str) -> &str {
-    let mut text = text.trim().trim_end_matches(['.', '!', '?', ' ']);
-    loop {
-        let lower = plain(text);
-        let before = text;
-        for lead in ["hey skydive", "skydive", "lutfen", "please", "hadi", "can you", "could you"] {
-            if lower.starts_with(lead) && lower[lead.len()..].starts_with([' ', ',']) {
-                text = text.char_indices().nth(lead.chars().count()).map_or("", |(i, _)| &text[i..]).trim_start_matches([' ', ',']);
-                break;
-            }
-        }
-        for tail in ["lutfen", "please"] {
-            if lower.ends_with(&format!(" {tail}")) && text == before {
-                let keep = text.chars().count().saturating_sub(tail.chars().count());
-                text = text.char_indices().nth(keep).map_or(text, |(i, _)| &text[..i]).trim_end();
-            }
-        }
-        if text == before {
-            return text;
-        }
-    }
+    static LEAD: OnceLock<Regex> = OnceLock::new();
+    static TAIL: OnceLock<Regex> = OnceLock::new();
+    let lead = LEAD.get_or_init(|| Regex::new(r"(?i)^(?:(?:hey skydive|skydive|please|can you|could you|would you)[ ,!.]+)+").unwrap());
+    let tail = TAIL.get_or_init(|| Regex::new(r"(?i)(?:,? (?:please|for me|thanks|thank you))*[.!? ]*$").unwrap());
+    let text = text.trim();
+    let text = &text[lead.find(text).map_or(0, |m| m.end())..];
+    &text[..tail.find(text).map_or(text.len(), |m| m.start())]
 }
 
-fn pick<'a>(said: &str, list: &'a [(&'a str, &'static str, &'static str)]) -> Option<(&'static str, &'static str)> {
+fn pick(said: &str, list: &[(&str, &'static str, &'static str)]) -> Option<(&'static str, &'static str)> {
     list.iter().find(|(forms, ..)| forms.split('|').any(|f| f == said)).map(|(_, a, b)| (*a, *b))
 }
 
-/// "firefoxu" is "firefox" in the accusative; the whole name is tried first.
-fn without_case(name: &str) -> impl Iterator<Item = &str> {
-    std::iter::once(name).chain(["yi", "yu", "i", "u"].into_iter().filter_map(move |end| name.strip_suffix(end)).filter(|n| n.chars().count() > 2))
-}
-
 fn opened(said: &str) -> Option<Job> {
-    let name = said.strip_suffix(" ac").or_else(|| said.strip_prefix("open "))?;
-    let name = name.trim_end_matches(" uygulamasini").trim_end_matches(" sitesini").trim_start_matches("the ").trim();
-    let apps: Vec<_> = gio::AppInfo::all().into_iter().filter(|a| a.should_show()).collect();
-    for name in without_case(name) {
-        // Two programs of the same name are a question for someone who sees them.
-        let mut same = apps.iter().filter(|a| plain(&a.name()) == name || plain(&a.display_name()) == name);
-        if let (Some(app), None) = (same.next(), same.next()) {
-            return Some(Job::OpenApp { id: app.id()?.to_string(), name: app.display_name().to_string() });
-        }
+    let name = ["open ", "launch ", "start ", "go to "].iter().find_map(|lead| said.strip_prefix(lead))?;
+    let name = name.trim_end_matches(" app").trim_end_matches(" website");
+    // Two programs of the same name are a question for someone who sees them.
+    let mut same = gio::AppInfo::all().into_iter().filter(|a| a.should_show() && (plain(&a.name()) == name || plain(&a.display_name()) == name));
+    if let (Some(app), None) = (same.next(), same.next()) {
+        return Some(Job::OpenApp { id: app.id()?.to_string(), name: app.display_name().to_string() });
     }
-    without_case(name).find_map(|name| SITES.iter().find(|s| s.0 == name)).map(|(_, name, url)| Job::OpenUrl { url: url.to_string(), name: name.to_string() })
+    SITES.iter().find(|s| s.0 == name).map(|(_, name, url, _)| Job::OpenUrl { url: url.to_string(), name: name.to_string() })
 }
 
+/// "search YouTube for lofi", "search for lofi on YouTube" and "google lofi".
 fn searched(text: &str) -> Option<Job> {
-    let lower = plain(text);
-    for (site, name, url) in SEARCHES {
-        let words = ["da ", "de ", "'da ", "'de ", "’da ", "’de "].iter().find_map(|end| {
-            let lead = format!("{site}{end}");
-            let has = text.to_lowercase().starts_with(&lead) && lower.ends_with(" ara");
-            has.then(|| text.chars().skip(lead.chars().count()).collect::<String>())
-        });
-        let words = match words {
-            Some(words) => words.trim_end().strip_suffix("ara").or(words.trim_end().strip_suffix("ARA")).map(|w| w.trim().to_owned()),
-            None => lower.starts_with(&format!("search {site} for ")).then(|| text.chars().skip(site.len() + 12).collect::<String>().trim().to_owned()),
-        };
-        if let Some(words) = words.filter(|w| !w.is_empty()) {
-            let query: String = url::form_urlencoded::byte_serialize(words.as_bytes()).collect();
-            return Some(Job::OpenUrl { url: format!("{url}{query}"), name: format!("{name}: {words}") });
-        }
-    }
-    None
+    static FORMS: OnceLock<[Regex; 3]> = OnceLock::new();
+    let forms = FORMS.get_or_init(|| {
+        [r"(?i)^search (?:on )?(?P<site>\w+) for (?P<words>.+)$", r"(?i)^search for (?P<words>.+) on (?P<site>\w+)$", r"(?i)^(?P<site>google) (?P<words>.+)$"].map(|f| Regex::new(f).unwrap())
+    });
+    let found = forms.iter().find_map(|f| f.captures(text))?;
+    let (site, words) = (found["site"].to_lowercase(), found["words"].trim());
+    let (_, name, _, search) = SITES.iter().find(|s| s.0 == site)?;
+    let query: String = url::form_urlencoded::byte_serialize(words.as_bytes()).collect();
+    Some(Job::OpenUrl { url: format!("{}{query}", (*search)?), name: format!("{name}: {words}") })
 }
 
 pub fn decide(text: &str) -> Option<Job> {
@@ -141,7 +104,7 @@ pub fn decide(text: &str) -> Option<Job> {
     if let Some((work, done)) = pick(&said, WINDOW) {
         return Some(Job::Window { work, done });
     }
-    if ["pencereyi kapat", "close the window", "close this window"].contains(&said.as_str()) {
+    if matches!(said.as_str(), "close window" | "close this window") {
         return Some(Job::CloseWindow);
     }
     if let Some((method, done)) = pick(&said, MEDIA) {
@@ -150,11 +113,13 @@ pub fn decide(text: &str) -> Option<Job> {
     searched(text).or_else(|| opened(&said))
 }
 
-/// "12 * (3 + 4) kaç eder"
+/// "what is 12 times (3 + 4)"
 fn sum(said: &str) -> Option<String> {
-    let said = ["kac eder", "kac", "eder", "="].iter().fold(said.trim(), |s, end| s.trim_end().trim_end_matches(end)).trim();
-    let said = said.trim_start_matches("what is ").replace("carpi", "*").replace("arti", "+").replace("eksi", "-").replace("bolu", "/");
-    let said = said.replace(['×', 'x'], "*").replace('÷', "/").replace(',', ".");
+    let said = ["what is ", "whats ", "how much is ", "calculate "].iter().find_map(|lead| said.strip_prefix(lead)).unwrap_or(said);
+    let mut said = said.trim_end_matches([' ', '=']).to_owned();
+    for (word, sign) in [("multiplied by", "*"), ("divided by", "/"), ("times", "*"), ("plus", "+"), ("minus", "-"), ("over", "/"), ("×", "*"), ("x", "*"), ("÷", "/")] {
+        said = said.replace(word, sign);
+    }
     let is_sum = said.chars().all(|c| c.is_ascii_digit() || " .+-*/()".contains(c)) && said.trim_start_matches(['-', ' ']).contains(['+', '-', '*', '/']);
     if !is_sum || !said.contains(|c: char| c.is_ascii_digit()) {
         return None;
@@ -162,8 +127,8 @@ fn sum(said: &str) -> Option<String> {
     let letters: Vec<char> = said.chars().filter(|c| !c.is_whitespace()).collect();
     let mut at = 0;
     let value = terms(&letters, &mut at).filter(|v| v.is_finite() && at == letters.len())?;
-    let text = format!("{:.6}", value);
-    Some(text.trim_end_matches('0').trim_end_matches('.').replace('.', ","))
+    let text = format!("{value:.6}");
+    Some(text.trim_end_matches('0').trim_end_matches('.').to_owned())
 }
 
 fn terms(s: &[char], at: &mut usize) -> Option<f64> {
@@ -214,13 +179,16 @@ mod tests {
 
     #[test]
     fn sums() {
-        assert_eq!(sum("12*(3+4) kac eder").as_deref(), Some("84"));
-        assert_eq!(sum("10 / 4").as_deref(), Some("2,5"));
-        assert_eq!(sum("5 carpi 6").as_deref(), Some("30"));
+        assert_eq!(sum("what is 12*(3+4)").as_deref(), Some("84"));
+        assert_eq!(sum("10 / 4").as_deref(), Some("2.5"));
+        assert_eq!(sum("5 times 6").as_deref(), Some("30"));
+        assert_eq!(sum("100 divided by 8").as_deref(), Some("12.5"));
         assert_eq!(sum("-3 + 5").as_deref(), Some("2"));
-        for no in ["1/0", "12", "-7", "2024", "(3+4", "3++", "kac eder"] {
+        // A date and a phone number are no sums, and neither is what has none.
+        for no in ["1/0", "12", "-7", "2024", "(3+4", "3++", "what is"] {
             assert_eq!(sum(no), None, "{no}");
         }
+        assert_eq!(sum(&format!("{}1+1", "(".repeat(100))), None);
     }
 
     #[test]
@@ -229,23 +197,23 @@ mod tests {
             Some(Job::OpenUrl { url, .. }) => url,
             other => panic!("{t}: {other:?}"),
         };
-        assert_eq!(url("YouTube'da lofi müzik ara"), "https://www.youtube.com/results?search_query=lofi+m%C3%BCzik");
-        assert_eq!(url("lütfen Google'da hava durumu ara."), "https://www.google.com/search?q=hava+durumu");
-        assert_eq!(url("search github for rust gtk"), "https://github.com/search?q=rust+gtk");
-        assert_eq!(url("Hey Skydive, vikipedi aç"), "https://tr.wikipedia.org");
+        assert_eq!(url("Search YouTube for Lofi music."), "https://www.youtube.com/results?search_query=Lofi+music");
+        assert_eq!(url("please google weather in Århus"), "https://www.google.com/search?q=weather+in+%C3%85rhus");
+        assert_eq!(url("search for rust gtk on GitHub"), "https://github.com/search?q=rust+gtk");
+        assert_eq!(url("Hey Skydive, open Wikipedia, please."), "https://en.wikipedia.org");
     }
 
     #[test]
     fn windows_and_media() {
-        assert!(matches!(decide("Pencereyi küçült"), Some(Job::Window { work: "minimize", .. })));
-        assert!(matches!(decide("sonraki şarkı lütfen"), Some(Job::Media { method: "Next", .. })));
-        assert!(matches!(decide("pencereyi kapat"), Some(Job::CloseWindow)));
+        assert!(matches!(decide("Minimize the window"), Some(Job::Window { work: "minimize", .. })));
+        assert!(matches!(decide("next song please"), Some(Job::Media { method: "Next", .. })));
+        assert!(matches!(decide("Close this window."), Some(Job::CloseWindow)));
     }
 
     #[test]
     fn the_rest_is_for_the_model() {
-        for t in ["ne haber dostum", "github sayfasını açıp son repomu özetle", "youtube'daki ilk videoyu aç", "bana şiir yaz", "", "şunu sil"] {
-            assert!(decide(t).is_none(), "{t}");
+        for t in ["how are you", "open the github page and summarize my last repo", "open the first video on youtube", "write me a poem", "", "delete this", "search my mail for invoices"] {
+            assert!(decide(t).is_none(), "{t}: {:?}", decide(t));
         }
     }
 }

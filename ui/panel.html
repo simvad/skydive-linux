@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
@@ -103,7 +103,7 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 .say .leave { left: -6px; top: -6px; background: #33353d; box-shadow: 0 0 0 1px rgb(255 255 255 / .2); }
 
 #ask { top: 47px; width: 356px; border-radius: 24px; padding: 21px 14px 14px; text-align: center; z-index: 1; }
-#what { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+#what { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 300px; overflow-y: auto; }
 #why { font-size: 12.5px; color: var(--soft); margin: 4px 6px 13px; overflow-wrap: anywhere; }
 #choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-variant-numeric: tabular-nums; }
 #choice button { height: 36px; border-radius: 18px; }
@@ -112,17 +112,17 @@ svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColo
 </style>
 </head>
 <body data-state="done">
-<div id="mark" class="piece"><svg id="waves" viewBox="0 0 84 56"><path class="near" d="M66 14a27 27 0 0 1 0 26M18 14a27 27 0 0 0 0 26"/><path class="far" d="M73 9.500a35 35 0 0 1 0 35M11 9.500a35 35 0 0 0 0 35"/></svg><div id="sway"><img id="cloud" alt="" src="data:image/png;base64,@CLOUD@"><div id="shine"></div><img id="dart" alt="" src="data:image/png;base64,@DART@"><div id="badge"><svg class="paused" viewBox="0 0 24 24"><path d="M8 6v12M16 6v12"/></svg><svg class="failed" viewBox="0 0 24 24"><path d="M12 4v10M12 20v0"/></svg><svg class="done" viewBox="0 0 24 24"><path d="M5 12.500l5 5 9-11"/></svg></div></div><button id="away" class="leave"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<div id="label" class="piece glass" role="status"><i id="dot"></i><span id="word"></span><button id="stop"><i></i></button></div>
+<div id="mark" class="piece"><svg id="waves" viewBox="0 0 84 56"><path class="near" d="M66 14a27 27 0 0 1 0 26M18 14a27 27 0 0 0 0 26"/><path class="far" d="M73 9.500a35 35 0 0 1 0 35M11 9.500a35 35 0 0 0 0 35"/></svg><div id="sway"><img id="cloud" alt="" src="data:image/png;base64,@CLOUD@"><div id="shine"></div><img id="dart" alt="" src="data:image/png;base64,@DART@"><div id="badge"><svg class="paused" viewBox="0 0 24 24"><path d="M8 6v12M16 6v12"/></svg><svg class="failed" viewBox="0 0 24 24"><path d="M12 4v10M12 20v0"/></svg><svg class="done" viewBox="0 0 24 24"><path d="M5 12.500l5 5 9-11"/></svg></div></div><button id="away" class="leave" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div id="label" class="piece glass" role="status"><i id="dot"></i><span id="word"></span><button id="stop" aria-label="Stop"><i></i></button></div>
 <div id="bar" class="piece glass" role="dialog" aria-label="Skydive Linux">
-  <input id="entry" autocomplete="off" spellcheck="false">
+  <input id="entry" placeholder="Control the computer" aria-label="Control the computer" autocomplete="off" spellcheck="false">
   <button id="speak" class="round"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/><path class="off" d="M4.500 4l15 16"/></svg></button>
-  <button id="send" class="round"><svg viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></svg></button>
+  <button id="send" class="round" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></svg></button>
   <div id="status"><span role="status"></span></div>
 </div>
-<div id="ask" class="piece glass" role="alertdialog"><div id="what"></div><div id="why"></div><div id="choice"><button id="deny"></button><button id="approve"></button></div></div>
+<div id="ask" class="piece glass" role="alertdialog"><div id="what"></div><div id="why"></div><div id="choice"><button id="deny"></button><button id="approve">Confirm</button></div></div>
 <div id="hint" class="piece say"><div role="status"></div></div>
-<div id="answer" class="piece say"><div id="text" tabindex="0"></div><button id="close" class="leave"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div id="answer" class="piece say"><div id="text" tabindex="0"></div><button id="close" class="leave" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -134,15 +134,8 @@ let occupied = '', side = 'center';
 
 // What leaves stays drawn as it was.
 window.draw = s => {
-  const words = s.turkish ? ['Bilgisayarı yönet', 'Mikrofonu aç', 'Mikrofonu kapat', 'Kapat', 'Durdur', 'İptal', 'Onayla', 'Gönder', 'Olmadı', 'Bitti']
-    : ['Control the computer', 'Turn the microphone on', 'Turn the microphone off', 'Close', 'Stop', 'Cancel', 'Confirm', 'Send', 'It did not work', 'Done'];
   document.body.className = [s.dark ? '' : 'light', s.blurred ? 'blurred' : '', s.away ? 'away' : '', side].join(' ');
-  document.documentElement.lang = s.turkish ? 'tr' : 'en';
-  $('away').ariaLabel = $('close').ariaLabel = words[3];
-  entry.placeholder = entry.ariaLabel = words[0];
-  $('send').ariaLabel = words[7];
-  $('stop').ariaLabel = words[4];
-  $('speak').ariaLabel = $('speak').title = words[s.listening ? 2 : 1];
+  $('speak').ariaLabel = $('speak').title = `Turn the microphone ${s.listening ? 'off' : 'on'}`;
   const asks = s.pill && s.state === 'asking', shows = s.pill && !asks && !s.bar;
   if (s.pill || s.bar || s.answer != null) document.body.dataset.state = s.pill && !s.bar ? s.state : s.listening ? 'listening' : 'done';
   // Only what it has just done: at rest it is also "done".
@@ -156,13 +149,12 @@ window.draw = s => {
   if (asks) {
     $('what').textContent = s.title;
     $('why').textContent = s.detail;
-    $('deny').textContent = `${words[5]} ${s.left}`;
-    $('approve').textContent = words[6];
+    $('deny').textContent = `Cancel ${s.left}`;
   }
   if (shows) {
     // A sentence is not a name of what it does: it goes under it.
     const long = s.state === 'failed' || s.state === 'done';
-    $('word').textContent = long ? words[s.state === 'failed' ? 8 : 9] : s.title;
+    $('word').textContent = long ? s.state === 'failed' ? 'It did not work' : 'Done' : s.title;
     label.classList.toggle('still', ['done', 'failed', 'interrupted'].includes(s.state));
     const more = [long ? s.title : '', s.detail].filter(Boolean).join('\n');
     if (more) hint.firstElementChild.textContent = more;

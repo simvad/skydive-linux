@@ -52,7 +52,7 @@ for line in sys.stdin:
             said += [permission({"title": "skydive_ask_user", "kind": "other"}), permission({"title": "rm -rf x # skydive_click", "kind": "execute"})]
             said += [str("finish" in tools.names), tools.call("ask_user", question="Which?"), tools.call("run_command", command="echo done", description="x")]
         if "before" in text:
-            said.append("remembers" if "Kullanıcı: more" in text else "forgot")
+            said.append("remembers" if "User: more" in text else "forgot")
         say({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_message_chunk", "content": {"text": " | ".join(said)}}}})
         answer = {"stopReason": "end_turn"}
     say({"id": request["id"], "result": answer})

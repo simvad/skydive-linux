@@ -19,7 +19,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: build/whisper
-          key: ${{ runner.os }}-whisper-${{ hashFiles('tools/setup-voice') }}
+          key: ${{ runner.os }}-whisper-${{ hashFiles('tools/setup-voice', 'build.rs') }}
       - uses: actions/cache@v4
         with:
           path: |
@@ -32,7 +32,7 @@ jobs:
             ${{ runner.os }}-cargo-
       - run: |
           apt-get update
-          apt-get install -y git curl cmake ninja-build build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libxkbcommon0 libgtk-layer-shell0 libwayland-dev libatspi2.0-dev libvulkan-dev glslc glslang-tools pulseaudio-utils desktop-file-utils at-spi2-core xvfb xauth dbus-daemon python3 procps
+          apt-get install -y git curl cmake ninja-build build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libxkbcommon0 libgtk-layer-shell0 libwayland-dev libatspi2.0-dev pulseaudio-utils desktop-file-utils at-spi2-core xvfb xauth dbus-daemon python3 procps
           ./tools/setup-voice --libs-only
           cargo build --locked --release
           cargo test --locked --release
@@ -71,7 +71,7 @@ jobs:
         with: { name: program, path: bin }
       - run: |
           apt-get update
-          apt-get install -y --no-install-recommends ${{ matrix.install }} xvfb x11-xkb-utils xkb-data xdotool wtype grim imagemagick dbus dbus-daemon at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 fonts-dejavu-core libgtk-layer-shell0 libwebkit2gtk-4.1-0 librsvg2-common libxkbcommon0 libvulkan1 libgomp1 pulseaudio-utils procps
+          apt-get install -y --no-install-recommends ${{ matrix.install }} xvfb x11-xkb-utils xkb-data xdotool wtype grim imagemagick dbus dbus-daemon at-spi2-core python3-gi gir1.2-gtk-3.0 gir1.2-atspi-2.0 fonts-dejavu-core libgtk-layer-shell0 libwebkit2gtk-4.1-0 librsvg2-common libxkbcommon0 libgomp1 pulseaudio-utils procps
           useradd -m tester && chmod +x bin/skydive-linux
           if [ "${{ matrix.kind }}" = kwin_wayland ]; then
             nsenter -t 1 -m -u -i -n sh -c 'modprobe vgem || { apt-get update -qq && apt-get install -y -qq "linux-modules-extra-$(uname -r)" && modprobe vgem; }'
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: program, path: bin }
       - run: |
-          dnf install -y --setopt=install_weak_deps=False gnome-shell xdg-desktop-portal-gnome pipewire wireplumber pipewire-gstreamer gstreamer1-plugins-good gstreamer1-plugins-base-tools python3-dbusmock python3-gobject dbus-daemon procps-ng dejavu-sans-fonts gtk3 gtk-layer-shell webkit2gtk4.1 at-spi2-core librsvg2 libxkbcommon libgomp vulkan-loader pulseaudio-utils glib2 util-linux
+          dnf install -y --setopt=install_weak_deps=False gnome-shell xdg-desktop-portal-gnome pipewire wireplumber pipewire-gstreamer gstreamer1-plugins-good gstreamer1-plugins-base-tools python3-dbusmock python3-gobject dbus-daemon procps-ng dejavu-sans-fonts gtk3 gtk-layer-shell webkit2gtk4.1 at-spi2-core librsvg2 libxkbcommon libgomp pulseaudio-utils glib2 util-linux
           useradd -m tester && chmod +x bin/skydive-linux
           mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
           su tester -c "tests/session gnome tests/every-desktop $PWD/bin/skydive-linux portal places-unknown"

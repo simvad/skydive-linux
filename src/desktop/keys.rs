@@ -4,33 +4,17 @@ pub const BTN_LEFT: i32 = 272;
 pub const BTN_RIGHT: i32 = 273;
 pub const BTN_MIDDLE: i32 = 274;
 
-pub fn is_terminal_app(app_name: &str) -> bool {
-    let lower = app_name.to_ascii_lowercase();
-    [
-        "konsole",
-        "alacritty",
-        "kitty",
-        "ghostty",
-        "wezterm",
-        "gnome-terminal",
-        "xterm",
-        "tilix",
-        "foot",
-        "terminator",
-        "urxvt",
-        "st",
-        "rio",
-        "warp",
-        "yakuake",
-    ]
-    .iter()
-    .any(|t| lower.contains(t))
+pub fn is_terminal_app(app: &str) -> bool {
+    // "org.kde.konsole", "gnome-terminal-server", "com.mitchellh.ghostty": one of the parts is the name.
+    app.to_ascii_lowercase().split(['.', '-', '_', ' ']).any(|part| {
+        part.ends_with("term") || part.ends_with("terminal") || matches!(part, "konsole" | "alacritty" | "kitty" | "ghostty" | "tilix" | "foot" | "footclient" | "terminator" | "urxvt" | "rxvt" | "st" | "stterm" | "rio" | "warp" | "yakuake" | "guake" | "tilda" | "ptyxis" | "kgx" | "terminology" | "hyper" | "tabby" | "termite" | "sakura" | "contour" | "blackbox")
+    }) || app.eq_ignore_ascii_case("org.gnome.Console")
 }
 
 pub fn mouse_button_evdev(name: &str) -> i32 {
     match name.trim().to_ascii_lowercase().as_str() {
-        "right" | "sag" | "sağ" | "secondary" => BTN_RIGHT,
-        "middle" | "orta" => BTN_MIDDLE,
+        "right" | "secondary" => BTN_RIGHT,
+        "middle" => BTN_MIDDLE,
         _ => BTN_LEFT,
     }
 }
@@ -245,9 +229,12 @@ mod tests {
         let (x, y) = denormalize(500.0, 500.0, 1920, 1080);
         assert!((x - 959.5).abs() < 1.0);
         assert!((y - 539.5).abs() < 1.0);
-        assert!(is_terminal_app("Konsole"));
-        assert!(is_terminal_app("alacritty"));
-        assert!(!is_terminal_app("Mozilla Firefox"));
+        for app in ["Konsole", "org.kde.konsole", "Alacritty", "kitty", "foot", "footclient", "gnome-terminal-server", "xfce4-terminal", "org.gnome.Ptyxis", "org.wezfurlong.wezterm", "XTerm", "URxvt", "st-256color", "com.system76.CosmicTerm", "org.gnome.Console"] {
+            assert!(is_terminal_app(app), "{app}");
+        }
+        for app in ["Mozilla Firefox", "firefox-esr", "steam", "Postman", "org.gnome.TextEditor", "libreoffice-startcenter", "scenario", ""] {
+            assert!(!is_terminal_app(app), "{app}");
+        }
     }
 
     #[test]

@@ -141,7 +141,7 @@ try:
     time.sleep(1.2)
     shot("2-between")
     check("brings a window to the front", act("window", work="front", title="skydive fix") == "In front: Skydive Fixture")
-    check("says when there is no such window", "yok" in act("window", work="front", title="nothing like this"))
+    check("says when there is no such window", "No window" in act("window", work="front", title="nothing like this"))
     if x11:
         about = subprocess.run(["xdotool", "search", "--onlyvisible", "--pid", str(clouds(server)[0])], capture_output=True, text=True).stdout.split()
         check("the cloud has a window on the screen", bool(about) or "none")
